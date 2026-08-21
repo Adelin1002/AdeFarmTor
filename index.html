@@ -1,0 +1,1618 @@
+
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+
+    <meta
+        name="viewport"
+        content="width=device-width, initial-scale=1.0"
+    >
+
+    <meta
+        name="description"
+        content="AdeFarm Tor - Vente de coqs, poules et œufs frais à Madagascar."
+    >
+
+    <meta name="theme-color" content="#166534">
+
+    <title>AdeFarm Tor — Coqs, Poules & Œufs</title>
+
+    <!-- Google Fonts -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+
+    <link
+        href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Nunito:wght@700;800;900&display=swap"
+        rel="stylesheet"
+    >
+
+    <!-- Icônes -->
+    <link
+        rel="stylesheet"
+        href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css"
+    >
+
+    <!-- CSS -->
+    <link rel="stylesheet" href="style.css">
+</head>
+
+<body>
+
+    <!-- =====================================================
+         HEADER
+    ====================================================== -->
+
+    <header class="header" id="header">
+
+        <div class="container nav-container">
+
+            <!-- Logo -->
+            <a href="#accueil" class="logo">
+
+                <div class="logo-icon">
+                    <i class="fa-solid fa-feather"></i>
+                </div>
+
+                <div class="logo-text">
+                    <span class="logo-name">Ade<span>Farm Tor</span></span>
+                    <small>Ferme & produits frais</small>
+                </div>
+
+            </a>
+
+
+            <!-- Navigation desktop -->
+            <nav class="nav">
+
+                <a href="#accueil" class="nav-link active">
+                    Accueil
+                </a>
+
+                <a href="#produits" class="nav-link">
+                    Produits
+                </a>
+
+                <a href="#categories" class="nav-link">
+                    Catégories
+                </a>
+
+                <a href="#apropos" class="nav-link">
+                    À propos
+                </a>
+
+                <a href="#contact" class="nav-link">
+                    Contact
+                </a>
+
+            </nav>
+
+
+            <!-- Actions -->
+            <div class="nav-actions">
+
+                <!-- Recherche -->
+                <button
+                    class="icon-btn"
+                    id="searchBtn"
+                    aria-label="Rechercher"
+                    title="Rechercher"
+                >
+                    <i class="fa-solid fa-magnifying-glass"></i>
+                </button>
+
+
+                <!-- Panier -->
+                <button
+                    class="cart-btn"
+                    id="cartBtn"
+                    aria-label="Ouvrir le panier"
+                >
+
+                    <i class="fa-solid fa-cart-shopping"></i>
+
+                    <span class="cart-label">
+                        Panier
+                    </span>
+
+                    <span
+                        class="cart-count"
+                        id="cartCount"
+                    >
+                        0
+                    </span>
+
+                </button>
+
+
+                <!-- Menu mobile -->
+                <button
+                    class="menu-btn"
+                    id="menuBtn"
+                    aria-label="Menu"
+                    aria-expanded="false"
+                >
+                    <i class="fa-solid fa-bars"></i>
+                </button>
+
+            </div>
+
+        </div>
+
+
+        <!-- Barre de recherche -->
+        <div
+            class="search-panel"
+            id="searchPanel"
+        >
+
+            <div class="container search-container">
+
+                <div class="search-box">
+
+                    <i class="fa-solid fa-magnifying-glass"></i>
+
+                    <input
+                        type="search"
+                        id="searchInput"
+                        placeholder="Rechercher un coq, une poule, des œufs..."
+                        autocomplete="off"
+                    >
+
+                    <button
+                        id="closeSearch"
+                        aria-label="Fermer la recherche"
+                    >
+                        <i class="fa-solid fa-xmark"></i>
+                    </button>
+
+                </div>
+
+            </div>
+
+        </div>
+
+    </header>
+
+
+    <!-- =====================================================
+         MENU MOBILE
+    ====================================================== -->
+
+    <div
+        class="mobile-menu"
+        id="mobileMenu"
+    >
+
+        <a href="#accueil" class="mobile-link">
+            <i class="fa-solid fa-house"></i>
+            Accueil
+        </a>
+
+        <a href="#produits" class="mobile-link">
+            <i class="fa-solid fa-store"></i>
+            Produits
+        </a>
+
+        <a href="#categories" class="mobile-link">
+            <i class="fa-solid fa-layer-group"></i>
+            Catégories
+        </a>
+
+        <a href="#apropos" class="mobile-link">
+            <i class="fa-solid fa-circle-info"></i>
+            À propos
+        </a>
+
+        <a href="#contact" class="mobile-link">
+            <i class="fa-solid fa-phone"></i>
+            Contact
+        </a>
+
+    </div>
+
+
+    <!-- =====================================================
+         HERO
+    ====================================================== -->
+
+    <main>
+
+        <section
+            class="hero"
+            id="accueil"
+        >
+
+            <div class="hero-bg"></div>
+
+            <div class="container hero-container">
+
+                <!-- Texte -->
+                <div class="hero-content">
+
+                    <div class="hero-badge">
+
+                        <span class="badge-dot"></span>
+
+                        Produits frais & locaux
+
+                    </div>
+
+
+                    <h1>
+
+                        Le meilleur de la
+                        <span>ferme</span>
+                        chez vous.
+
+                    </h1>
+
+
+                    <p class="hero-description">
+
+                        Découvrez nos coqs, poules et œufs frais,
+                        sélectionnés avec soin auprès de nos éleveurs
+                        locaux.
+
+                    </p>
+
+
+                    <div class="hero-buttons">
+
+                        <a
+                            href="#produits"
+                            class="btn btn-primary"
+                        >
+                            Découvrir les produits
+
+                            <i class="fa-solid fa-arrow-right"></i>
+
+                        </a>
+
+
+                        <a
+                            href="#apropos"
+                            class="btn btn-secondary"
+                        >
+                            <i class="fa-solid fa-circle-play"></i>
+
+                            En savoir plus
+
+                        </a>
+
+                    </div>
+
+
+                    <!-- Statistiques -->
+                    <div class="hero-stats">
+
+                        <div class="stat">
+
+                            <strong>100%</strong>
+
+                            <span>Produits frais</span>
+
+                        </div>
+
+
+                        <div class="stat-divider"></div>
+
+
+                        <div class="stat">
+
+                            <strong>24h</strong>
+
+                            <span>Commande rapide</span>
+
+                        </div>
+
+
+                        <div class="stat-divider"></div>
+
+
+                        <div class="stat">
+
+                            <strong>7j/7</strong>
+
+                            <span>Disponibilité</span>
+
+                        </div>
+
+                    </div>
+
+                </div>
+
+
+                <!-- Visuel -->
+                <div class="hero-visual">
+
+                    <div class="hero-circle circle-1"></div>
+                    <div class="hero-circle circle-2"></div>
+
+
+                    <div class="hero-card hero-card-main">
+
+                        <div class="hero-animal">
+
+                            <span class="animal-emoji">
+                                🐓
+                            </span>
+
+                        </div>
+
+                    </div>
+
+
+                    <div class="floating-card floating-card-top">
+
+                        <div class="floating-icon">
+                            <i class="fa-solid fa-leaf"></i>
+                        </div>
+
+                        <div>
+                            <strong>Élevage local</strong>
+                            <span>Qualité garantie</span>
+                        </div>
+
+                    </div>
+
+
+                    <div class="floating-card floating-card-bottom">
+
+                        <div class="floating-icon eggs-icon">
+                            <i class="fa-solid fa-egg"></i>
+                        </div>
+
+                        <div>
+                            <strong>Œufs frais</strong>
+                            <span>Chaque jour</span>
+                        </div>
+
+                    </div>
+
+
+                    <div class="hero-decoration decoration-1">
+                        ✦
+                    </div>
+
+                    <div class="hero-decoration decoration-2">
+                        ✦
+                    </div>
+
+                </div>
+
+            </div>
+
+        </section>
+
+
+        <!-- =====================================================
+             CATÉGORIES
+        ====================================================== -->
+
+        <section
+            class="categories section"
+            id="categories"
+        >
+
+            <div class="container">
+
+                <div class="section-heading">
+
+                    <div>
+
+                        <span class="section-label">
+                            NOS CATÉGORIES
+                        </span>
+
+                        <h2>
+                            Trouvez ce qu'il vous faut
+                        </h2>
+
+                    </div>
+
+
+                    <p>
+                        Des produits sélectionnés pour répondre
+                        à vos besoins quotidiens.
+                    </p>
+
+                </div>
+
+
+                <div class="category-grid">
+
+                    <!-- Coqs -->
+                    <button
+                        class="category-card category-coq"
+                        data-category="coq"
+                    >
+
+                        <div class="category-icon">
+                            🐓
+                        </div>
+
+                        <div class="category-info">
+
+                            <span>Élevage</span>
+
+                            <h3>Coqs</h3>
+
+                            <p>
+                                Robustes et sélectionnés
+                            </p>
+
+                        </div>
+
+                        <div class="category-arrow">
+                            <i class="fa-solid fa-arrow-right"></i>
+                        </div>
+
+                    </button>
+
+
+                    <!-- Poules -->
+                    <button
+                        class="category-card category-poule"
+                        data-category="poule"
+                    >
+
+                        <div class="category-icon">
+                            🐔
+                        </div>
+
+                        <div class="category-info">
+
+                            <span>Élevage</span>
+
+                            <h3>Poules</h3>
+
+                            <p>
+                                Fraîches et de qualité
+                            </p>
+
+                        </div>
+
+                        <div class="category-arrow">
+                            <i class="fa-solid fa-arrow-right"></i>
+                        </div>
+
+                    </button>
+
+
+                    <!-- Œufs -->
+                    <button
+                        class="category-card category-oeuf"
+                        data-category="oeuf"
+                    >
+
+                        <div class="category-icon">
+                            🥚
+                        </div>
+
+                        <div class="category-info">
+
+                            <span>Frais du jour</span>
+
+                            <h3>Œufs</h3>
+
+                            <p>
+                                Frais et fermiers
+                            </p>
+
+                        </div>
+
+                        <div class="category-arrow">
+                            <i class="fa-solid fa-arrow-right"></i>
+                        </div>
+
+                    </button>
+
+
+                    <!-- Poussins -->
+                    <button
+                        class="category-card category-poussin"
+                        data-category="poussin"
+                    >
+
+                        <div class="category-icon">
+                            🐣
+                        </div>
+
+                        <div class="category-info">
+
+                            <span>Nouvelle couvée</span>
+
+                            <h3>Poussins</h3>
+
+                            <p>
+                                Vifs et bien portants
+                            </p>
+
+                        </div>
+
+                        <div class="category-arrow">
+                            <i class="fa-solid fa-arrow-right"></i>
+                        </div>
+
+                    </button>
+
+                </div>
+
+            </div>
+
+        </section>
+
+
+        <!-- =====================================================
+             PRODUITS
+        ====================================================== -->
+
+        <section
+            class="products section"
+            id="produits"
+        >
+
+            <div class="container">
+
+                <div class="section-heading products-heading">
+
+                    <div>
+
+                        <span class="section-label">
+                            NOTRE BOUTIQUE
+                        </span>
+
+                        <h2>
+                            Nos produits
+                        </h2>
+
+                    </div>
+
+
+                    <button
+                        class="view-all-btn"
+                        id="viewAllBtn"
+                    >
+                        Voir tous les produits
+
+                        <i class="fa-solid fa-arrow-right"></i>
+
+                    </button>
+
+                </div>
+
+
+                <!-- Filtres -->
+                <div class="filters" id="filters">
+
+                    <button
+                        class="filter-btn active"
+                        data-filter="all"
+                    >
+                        Tous
+                    </button>
+
+                    <button
+                        class="filter-btn"
+                        data-filter="coq"
+                    >
+                        🐓 Coqs
+                    </button>
+
+                    <button
+                        class="filter-btn"
+                        data-filter="poule"
+                    >
+                        🐔 Poules
+                    </button>
+
+                    <button
+                        class="filter-btn"
+                        data-filter="oeuf"
+                    >
+                        🥚 Œufs
+                    </button>
+
+                    <button
+                        class="filter-btn"
+                        data-filter="poussin"
+                    >
+                        🐣 Poussins
+                    </button>
+
+                </div>
+
+
+                <!-- Barre résultats : compteur + tri -->
+                <div class="products-toolbar">
+
+                    <span class="products-count" id="productsCount">
+                        0 produit
+                    </span>
+
+                    <label class="sort-control">
+
+                        <span>Trier par</span>
+
+                        <select id="sortSelect">
+                            <option value="default">Pertinence</option>
+                            <option value="price-asc">Prix croissant</option>
+                            <option value="price-desc">Prix décroissant</option>
+                            <option value="name-asc">Nom (A-Z)</option>
+                        </select>
+
+                    </label>
+
+                </div>
+
+
+                <!-- Produits générés par JavaScript -->
+                <div
+                    class="products-grid"
+                    id="productsGrid"
+                >
+
+                    <!-- app.js injecte les produits ici -->
+
+                </div>
+
+
+
+                <!-- Aucun résultat -->
+                <div
+                    class="empty-products"
+                    id="emptyProducts"
+                    hidden
+                >
+
+                    <div class="empty-icon">
+                        <i class="fa-solid fa-box-open"></i>
+                    </div>
+
+                    <h3>
+                        Aucun produit trouvé
+                    </h3>
+
+                    <p>
+                        Essayez une autre recherche ou catégorie.
+                    </p>
+
+                    <button
+                        class="btn btn-primary"
+                        id="resetFilters"
+                    >
+                        Voir tous les produits
+                    </button>
+
+                </div>
+
+            </div>
+
+        </section>
+
+
+        <!-- =====================================================
+             AVANTAGES
+        ====================================================== -->
+
+        <section class="advantages section">
+
+            <div class="container">
+
+                <div class="advantages-box">
+
+                    <div class="advantages-intro">
+
+                        <span class="section-label">
+                            POURQUOI NOUS ?
+                        </span>
+
+                        <h2>
+                            Simple, frais et local.
+                        </h2>
+
+                        <p>
+                            Nous faisons le lien entre les éleveurs
+                            locaux et les familles qui recherchent
+                            des produits de qualité.
+                        </p>
+
+                    </div>
+
+
+                    <div class="advantages-list">
+
+                        <div class="advantage">
+
+                            <div class="advantage-icon">
+                                <i class="fa-solid fa-seedling"></i>
+                            </div>
+
+                            <div>
+                                <h3>
+                                    Produits locaux
+                                </h3>
+
+                                <p>
+                                    Des produits issus de nos
+                                    élevages locaux.
+                                </p>
+                            </div>
+
+                        </div>
+
+
+                        <div class="advantage">
+
+                            <div class="advantage-icon">
+                                <i class="fa-solid fa-shield-heart"></i>
+                            </div>
+
+                            <div>
+                                <h3>
+                                    Qualité
+                                </h3>
+
+                                <p>
+                                    Nous privilégions la qualité
+                                    et la fraîcheur.
+                                </p>
+                            </div>
+
+                        </div>
+
+
+                        <div class="advantage">
+
+                            <div class="advantage-icon">
+                                <i class="fa-solid fa-truck-fast"></i>
+                            </div>
+
+                            <div>
+                                <h3>
+                                    Commande simple
+                                </h3>
+
+                                <p>
+                                    Commandez facilement depuis
+                                    votre téléphone.
+                                </p>
+                            </div>
+
+                        </div>
+
+
+                        <div class="advantage">
+
+                            <div class="advantage-icon">
+                                <i class="fa-solid fa-headset"></i>
+                            </div>
+
+                            <div>
+                                <h3>
+                                    Service client
+                                </h3>
+
+                                <p>
+                                    Une équipe disponible pour
+                                    vous accompagner.
+                                </p>
+                            </div>
+
+                        </div>
+
+                    </div>
+
+                </div>
+
+            </div>
+
+        </section>
+
+
+        <!-- =====================================================
+             À PROPOS
+        ====================================================== -->
+
+        <section
+            class="about section"
+            id="apropos"
+        >
+
+            <div class="container about-container">
+
+                <div class="about-visual">
+
+                    <div class="about-main-card">
+
+                        <div class="about-emoji">
+                            🐔
+                        </div>
+
+                    </div>
+
+
+                    <div class="about-small-card">
+
+                        <strong>
+                            100%
+                        </strong>
+
+                        <span>
+                            Local
+                        </span>
+
+                    </div>
+
+                </div>
+
+
+                <div class="about-content">
+
+                    <span class="section-label">
+                        À PROPOS DE ADEFARM TOR
+                    </span>
+
+                    <h2>
+                        De la ferme à votre table,
+                        simplement.
+                    </h2>
+
+                    <p>
+                        AdeFarm Tor est une boutique locale dédiée
+                        à la vente de volailles et d'œufs frais.
+                        Notre objectif est de rendre l'achat de
+                        produits fermiers simple, rapide et
+                        accessible.
+                    </p>
+
+                    <p>
+                        Nous mettons en avant des produits provenant
+                        d'éleveurs locaux afin de favoriser une
+                        consommation de proximité.
+                    </p>
+
+
+                    <div class="about-features">
+
+                        <div>
+                            <i class="fa-solid fa-check"></i>
+                            Produits sélectionnés
+                        </div>
+
+                        <div>
+                            <i class="fa-solid fa-check"></i>
+                            Prix transparents
+                        </div>
+
+                        <div>
+                            <i class="fa-solid fa-check"></i>
+                            Commande rapide
+                        </div>
+
+                        <div>
+                            <i class="fa-solid fa-check"></i>
+                            Service local
+                        </div>
+
+                    </div>
+
+                </div>
+
+            </div>
+
+        </section>
+
+
+        <!-- =====================================================
+             CTA
+        ====================================================== -->
+
+        <section class="cta-section">
+
+            <div class="container">
+
+                <div class="cta-box">
+
+                    <div class="cta-decoration">
+                        🥚
+                    </div>
+
+                    <div class="cta-content">
+
+                        <span class="section-label">
+                            BESOIN DE PRODUITS FRAIS ?
+                        </span>
+
+                        <h2>
+                            Commandez simplement
+                            aujourd'hui.
+                        </h2>
+
+                        <p>
+                            Choisissez vos produits, ajoutez-les
+                            au panier et passez votre commande
+                            en quelques clics.
+                        </p>
+
+                        <a
+                            href="#produits"
+                            class="btn btn-light"
+                        >
+                            Commander maintenant
+
+                            <i class="fa-solid fa-arrow-right"></i>
+
+                        </a>
+
+                    </div>
+
+                </div>
+
+            </div>
+
+        </section>
+
+    </main>
+
+
+    <!-- =====================================================
+         FOOTER
+    ====================================================== -->
+
+    <footer
+        class="footer"
+        id="contact"
+    >
+
+        <div class="container">
+
+            <div class="footer-grid">
+
+                <!-- Brand -->
+                <div class="footer-brand">
+
+                    <a href="#accueil" class="logo footer-logo">
+
+                        <div class="logo-icon">
+                            <i class="fa-solid fa-feather"></i>
+                        </div>
+
+                        <div class="logo-text">
+
+                            <span class="logo-name">
+                                Ade<span>Farm Tor</span>
+                            </span>
+
+                            <small>
+                                Ferme & produits frais
+                            </small>
+
+                        </div>
+
+                    </a>
+
+
+                    <p>
+                        Des produits frais et locaux,
+                        directement de la ferme à votre table.
+                    </p>
+
+
+                    <div class="social-links">
+
+                        <a
+                            href="https://www.facebook.com/juven.oildo/"
+                            aria-label="Facebook"
+                        >
+                            <i class="fa-brands fa-facebook-f"></i>
+                        </a>
+
+                        <a
+                            href="https://www.instagram.com/adelin5892/"
+                            aria-label="Instagram"
+                        >
+                            <i class="fa-brands fa-instagram"></i>
+                        </a>
+
+                        <a
+                            href="https://wa.me/261381130208"
+                            aria-label="WhatsApp"
+                        >
+                            <i class="fa-brands fa-whatsapp"></i>
+                        </a>
+
+                    </div>
+
+                </div>
+
+
+                <!-- Navigation -->
+                <div class="footer-column">
+
+                    <h3>
+                        Navigation
+                    </h3>
+
+                    <a href="#accueil">
+                        Accueil
+                    </a>
+
+                    <a href="#produits">
+                        Produits
+                    </a>
+
+                    <a href="#categories">
+                        Catégories
+                    </a>
+
+                    <a href="#apropos">
+                        À propos
+                    </a>
+
+                </div>
+
+
+                <!-- Catégories -->
+                <div class="footer-column">
+
+                    <h3>
+                        Produits
+                    </h3>
+
+                    <a href="#produits" data-footer-filter="coq">
+                        Coqs
+                    </a>
+
+                    <a href="#produits" data-footer-filter="poule">
+                        Poules
+                    </a>
+
+                    <a href="#produits" data-footer-filter="oeuf">
+                        Œufs
+                    </a>
+
+                    <a href="#produits" data-footer-filter="poussin">
+                        Poussins
+                    </a>
+
+                </div>
+
+
+                <!-- Contact -->
+                <div class="footer-column">
+
+                    <h3>
+                        Contact
+                    </h3>
+
+                    <a href="tel:+261000000000">
+
+                        <i class="fa-solid fa-phone"></i>
+
+                        +261 38 11 302 08 / +261 33 25 745 67
+
+                    </a>
+
+                    <a href="mailto:razafindrapananyadelin@gmail.com">
+
+                        <i class="fa-solid fa-envelope"></i>
+
+                        razafindrapananyadelin@gmail.com
+
+                    </a>
+
+                    <a href="https://www.google.com/maps/place/Fianarantsoa,+Madagascar">
+
+                        <i class="fa-solid fa-location-dot"></i>
+
+                        Fianarantsoa, Madagascar
+
+                    </a>
+
+                </div>
+
+            </div>
+
+
+            <div class="footer-bottom">
+
+                <p>
+                    © <span id="currentYear"></span>
+                    AdeFarm Tor. Tous droits réservés.
+                </p>
+
+                <div>
+
+                    <a href="#">
+                        Conditions
+                    </a>
+
+                    <a href="#">
+                        Confidentialité
+                    </a>
+
+                </div>
+
+            </div>
+
+        </div>
+
+    </footer>
+
+
+    <!-- =====================================================
+         PANIER — OVERLAY
+    ====================================================== -->
+
+    <div
+        class="cart-overlay"
+        id="cartOverlay"
+    ></div>
+
+
+    <!-- =====================================================
+         PANIER — SIDEBAR
+    ====================================================== -->
+
+    <aside
+        class="cart-sidebar"
+        id="cartSidebar"
+        aria-hidden="true"
+    >
+
+        <div class="cart-header">
+
+            <div>
+
+                <span class="cart-header-label">
+                    VOTRE COMMANDE
+                </span>
+
+                <h2>
+                    Mon panier
+                </h2>
+
+            </div>
+
+            <button
+                class="close-btn"
+                id="closeCart"
+                aria-label="Fermer le panier"
+            >
+                <i class="fa-solid fa-xmark"></i>
+            </button>
+
+        </div>
+
+
+        <div
+            class="cart-items"
+            id="cartItems"
+        >
+
+            <!-- Panier généré par app.js -->
+
+        </div>
+
+
+        <div
+            class="empty-cart"
+            id="emptyCart"
+        >
+
+            <div class="empty-cart-icon">
+                <i class="fa-solid fa-cart-shopping"></i>
+            </div>
+
+            <h3>
+                Votre panier est vide
+            </h3>
+
+            <p>
+                Ajoutez quelques produits pour commencer.
+            </p>
+
+            <button
+                class="btn btn-primary"
+                id="continueShopping"
+            >
+                Découvrir les produits
+            </button>
+
+        </div>
+
+
+        <div
+            class="cart-footer"
+            id="cartFooter"
+        >
+
+            <div class="cart-summary">
+
+                <div>
+                    <span>Sous-total</span>
+
+                    <strong id="cartSubtotal">
+                        0 Ar
+                    </strong>
+                </div>
+
+                <div>
+                    <span>Livraison</span>
+
+                    <strong id="cartDelivery">
+                        À confirmer
+                    </strong>
+                </div>
+
+                <div class="cart-total">
+
+                    <span>Total</span>
+
+                    <strong id="cartTotal">
+                        0 Ar
+                    </strong>
+
+                </div>
+
+            </div>
+
+
+            <button
+                class="btn btn-primary checkout-btn"
+                id="checkoutBtn"
+            >
+
+                Passer la commande
+
+                <i class="fa-solid fa-arrow-right"></i>
+
+            </button>
+
+            <p class="secure-note">
+
+                <i class="fa-solid fa-shield-halved"></i>
+
+                Commande simple et sécurisée
+
+            </p>
+
+        </div>
+
+    </aside>
+
+
+    <!-- =====================================================
+         MODAL — CHECKOUT
+    ====================================================== -->
+
+    <div
+        class="modal-overlay"
+        id="checkoutModal"
+    >
+
+        <div
+            class="modal"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="checkoutTitle"
+        >
+
+            <div class="modal-header">
+
+                <div>
+
+                    <span class="modal-label">
+                        DERNIÈRE ÉTAPE
+                    </span>
+
+                    <h2 id="checkoutTitle">
+                        Finaliser la commande
+                    </h2>
+
+                </div>
+
+                <button
+                    class="close-btn"
+                    id="closeCheckout"
+                    aria-label="Fermer"
+                >
+                    <i class="fa-solid fa-xmark"></i>
+                </button>
+
+            </div>
+
+
+            <form
+                id="checkoutForm"
+                class="checkout-form"
+            >
+
+                <div class="form-row">
+
+                    <div class="form-group">
+
+                        <label for="customerName">
+                            Nom complet
+                        </label>
+
+                        <input
+                            type="text"
+                            id="customerName"
+                            name="customerName"
+                            placeholder="Votre nom"
+                            required
+                        >
+
+                    </div>
+
+
+                    <div class="form-group">
+
+                        <label for="customerPhone">
+                            Téléphone
+                        </label>
+
+                        <input
+                            type="tel"
+                            id="customerPhone"
+                            name="customerPhone"
+                            placeholder="+261..."
+                            required
+                        >
+
+                    </div>
+
+                </div>
+
+
+                <div class="form-group">
+
+                    <label for="customerAddress">
+                        Adresse de livraison
+                    </label>
+
+                    <input
+                        type="text"
+                        id="customerAddress"
+                        name="customerAddress"
+                        placeholder="Votre adresse"
+                        required
+                    >
+
+                </div>
+
+
+                <div class="form-row">
+
+                    <div class="form-group">
+
+                        <label for="customerCity">
+                            Ville
+                        </label>
+
+                        <input
+                            type="text"
+                            id="customerCity"
+                            name="customerCity"
+                            placeholder="Antananarivo"
+                            required
+                        >
+
+                    </div>
+
+
+                    <div class="form-group">
+
+                        <label for="customerEmail">
+                            Email
+                        </label>
+
+                        <input
+                            type="email"
+                            id="customerEmail"
+                            name="customerEmail"
+                            placeholder="vous@email.com"
+                        >
+
+                    </div>
+
+                </div>
+
+
+                <div class="form-group">
+
+                    <label for="customerNote">
+                        Commentaire
+                        <span>(facultatif)</span>
+                    </label>
+
+                    <textarea
+                        id="customerNote"
+                        name="customerNote"
+                        rows="3"
+                        placeholder="Une précision pour votre commande..."
+                    ></textarea>
+
+                </div>
+
+
+                <!-- Récapitulatif -->
+                <div class="checkout-summary">
+
+                    <div class="checkout-summary-title">
+                        Résumé de la commande
+                    </div>
+
+                    <div id="checkoutSummaryItems">
+
+                        <!-- Généré par app.js -->
+
+                    </div>
+
+
+                    <div class="checkout-summary-total">
+
+                        <span>
+                            Total
+                        </span>
+
+                        <strong id="checkoutTotal">
+                            0 Ar
+                        </strong>
+
+                    </div>
+
+                </div>
+
+
+                <button
+                    type="submit"
+                    class="btn btn-primary submit-order-btn"
+                >
+
+                    <i class="fa-solid fa-check"></i>
+
+                    Confirmer ma commande
+
+                </button>
+
+
+                <p class="form-note">
+
+                    En confirmant, votre commande sera enregistrée
+                    sur cet appareil.
+
+                </p>
+
+            </form>
+
+        </div>
+
+    </div>
+
+
+    <!-- =====================================================
+         MODAL — COMMANDE CONFIRMÉE
+    ====================================================== -->
+
+    <div
+        class="modal-overlay"
+        id="successModal"
+    >
+
+        <div class="modal success-modal">
+
+            <button
+                class="close-btn success-close"
+                id="closeSuccess"
+                aria-label="Fermer"
+            >
+                <i class="fa-solid fa-xmark"></i>
+            </button>
+
+
+            <div class="success-icon">
+
+                <i class="fa-solid fa-check"></i>
+
+            </div>
+
+
+            <span class="modal-label">
+                COMMANDE ENREGISTRÉE
+            </span>
+
+
+            <h2>
+                Merci pour votre commande ! 🎉
+            </h2>
+
+
+            <p>
+                Votre commande a bien été enregistrée.
+                Nous vous contacterons prochainement pour
+                confirmer les détails.
+            </p>
+
+
+            <div class="order-number">
+
+                <span>
+                    Numéro de commande
+                </span>
+
+                <strong id="orderNumber">
+                    MP-000001
+                </strong>
+
+            </div>
+
+
+            <div class="success-actions">
+
+                <button
+                    class="btn btn-primary"
+                    id="successContinue"
+                >
+                    Continuer mes achats
+                </button>
+
+                <button
+                    class="btn btn-whatsapp"
+                    id="whatsappBtn"
+                >
+
+                    <i class="fa-brands fa-whatsapp"></i>
+
+                    Contacter sur WhatsApp
+
+                </button>
+
+            </div>
+
+        </div>
+
+    </div>
+
+
+    <!-- =====================================================
+         TOAST / NOTIFICATION
+    ====================================================== -->
+
+    <div
+        class="toast-container"
+        id="toastContainer"
+    ></div>
+
+
+    <!-- =====================================================
+         BOUTON RETOUR EN HAUT
+    ====================================================== -->
+
+    <button
+        class="back-top"
+        id="backTop"
+        aria-label="Retour en haut"
+    >
+        <i class="fa-solid fa-arrow-up"></i>
+    </button>
+
+
+    <!-- =====================================================
+         SCRIPTS
+    ====================================================== -->
+
+    <!-- Données des produits -->
+    <script src="data/products.js"></script>
+
+    <!-- Discussions par produit -->
+    <script src="comments.js"></script>
+
+    <!-- Application -->
+    <script src="app.js"></script>
+
+</body>
+</html>
