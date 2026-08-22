@@ -1868,6 +1868,19 @@ a.product-name:hover {
     text-align: center;
 }
 
+/*
+    BUG CORRIGÉ : sans cette règle, l'attribut "hidden" posé par
+    le JS (updateCart()) n'a aucun effet visuel, car la règle
+    ".empty-cart { display: flex }" ci-dessus a la même
+    spécificité que le "[hidden] { display: none }" par défaut
+    du navigateur et la remplace (elle est déclarée après dans
+    la feuille de style). Résultat : le message "panier vide"
+    restait affiché même quand le panier contenait des articles.
+*/
+.empty-cart[hidden] {
+    display: none;
+}
+
 .empty-cart-icon {
     width: 75px;
     height: 75px;
