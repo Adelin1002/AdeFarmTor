@@ -1,45 +1,120 @@
-# AdeFarm Tor
+# AdeFarm Tor 2.0
 
-Boutique en ligne (front-end pur, sans backend) pour la vente de coqs,
-poules, poussins et œufs frais à Madagascar. Panier, favoris,
-recherche, filtres, fiche produit détaillée, discussion par produit
-et commande avec récapitulatif WhatsApp — le tout persisté en
-`localStorage`.
+Boutique en ligne pour la vente de coqs, poules, poussins et œufs
+frais à Madagascar. Panier, favoris, recherche, filtres, fiche
+produit détaillée, avis par produit et commande avec récapitulatif
+WhatsApp.
+
+Le catalogue, les commandes et les avis sont stockés dans
+**Supabase** (base de données + stockage des photos). Le panier et
+les favoris restent en `localStorage`, sur l'appareil du visiteur.
 
 ## Structure du projet
 
 ```
 adefarmtor/
 │
-├── index.html         ← Page boutique (accueil)
-├── produit.html         ← Fiche produit détaillée
+├── index.html        ← Page boutique (accueil)
+├── produit.html       ← Fiche produit détaillée + panier + commande
 │
-├── style.css             ← Design complet (moderne, responsive)
-├── app.js                 ← Logique commune (panier, checkout, header...)
-├── detail.js                ← Logique de la fiche produit
-├── comments.js                ← Espace de discussion par produit
-│
-├── data/
-│   └── products.js         ← Catalogue des produits
-│
-├── images/                    ← Photos des produits
-│
-├── videos/                       ← Résumés vidéo (générés depuis les photos)
-│   └── product-<id>.mp4
+├── style.css              ← Design complet (moderne, responsive)
+├── app.js                  ← Logique de index.html (produits, panier,
+│                              favoris, recherche, filtres, commande)
 │
 └── README.md
 ```
 
+`app.js` est chargé uniquement par `index.html`. `produit.html` est
+autonome : tout son JavaScript (chargement du produit, panier,
+commande, avis) est écrit directement dans la page, dans une balise
+`<script type="module">`, pour pouvoir utiliser `import` avec le
+client Supabase.
+
+## Backend (Supabase)
+
+Le projet est connecté à Supabase avec la clé publique `anon` (sans
+risque à exposer côté client), définie en haut de `app.js` et de
+`produit.html` :
+
+```
+URL : https://dbxsekobebluktlwpvcd.supabase.co
+```
+
+### Tables utilisées
+
+| Table          | Rôle                                                         |
+|----------------|---------------------------------------------------------------|
+| `products`     | Catalogue (nom, prix, stock, catégorie, type, photo, etc.)   |
+| `orders`       | Commandes passées (nom client, téléphone, adresse, total…)   |
+| `order_items`  | Détail des produits commandés par commande                   |
+| `comments`     | Avis par produit (`product_id`, `name`, `content`, `created_at`) |
+
+La table `comments` doit être créée manuellement dans le
+**SQL Editor** de Supabase (voir plus bas) — sans elle, le site
+retombe automatiquement sur un stockage local des avis (visible sur
+l'appareil du visiteur uniquement).
+
+### Stockage (Storage)
+
+Les photos des produits sont stockées dans un bucket public nommé
+`images`. Le champ `image` de la table `products` peut contenir :
+- un simple nom de fichier (`coq-masira-mainty.jpg`),
+- un chemin relatif (`images/coq-masira-mainty.jpg`),
+- ou une URL Supabase déjà complète.
+
+Dans les trois cas, le code résout automatiquement l'URL publique
+finale (`getStorageUrl()` dans `app.js`, `resolveImageUrl()` dans
+`produit.html`).
+
+### Créer la table `comments`
+
+À coller dans le SQL Editor de Supabase si la table n'existe pas
+encore (adapté à un `products.id` de type `int8`/`bigint`) :
+
+```sql
+create table if not exists public.comments (
+    id          bigint generated always as identity primary key,
+    product_id  bigint not null references public.products (id) on delete cascade,
+    name        text not null,
+    content     text not null,
+    created_at  timestamptz not null default now()
+);
+
+create index if not exists comments_product_id_idx
+    on public.comments (product_id);
+
+alter table public.comments enable row level security;
+
+create policy "Lecture publique des commentaires"
+    on public.comments
+    for select
+    to anon
+    using (true);
+
+create policy "Publication publique de commentaires"
+    on public.comments
+    for insert
+    to anon
+    with check (true);
+```
+
 ## Utilisation
 
-Ouvre `index.html` dans un navigateur (double-clic, ou un petit
-serveur local type `npx serve .`). Aucune installation requise.
+Ouvre `index.html` dans un navigateur, ou lance un petit serveur
+local (recommandé, car `produit.html` utilise des imports ES
+modules) :
+
+```bash
+npx serve .
+```
 
 ## Fonctionnalités
 
 ### Boutique (index.html)
+- Chargement du catalogue depuis Supabase, avec compteur d'avis réel
+  par produit (table `comments`).
 - Recherche en direct, filtres par catégorie (Coqs / Poules / Œufs /
-  **Poussins**), tri (prix croissant/décroissant, nom), compteur de
+  Poussins), tri (prix croissant/décroissant, nom), compteur de
   résultats.
 - Catégories cliquables (section « Catégories » + liens du footer)
   qui filtrent réellement la boutique.
@@ -48,60 +123,35 @@ serveur local type `npx serve .`). Aucune installation requise.
   scroll, navigation active au défilement (scrollspy).
 
 ### Fiche produit détaillée (produit.html)
-Accessible de trois façons depuis une carte produit :
-- **double-clic sur la photo** ;
-- le bouton loupe qui apparaît au survol de la photo ;
-- un clic sur le nom du produit.
-
-Elle affiche :
-- Photo en grand (clic pour zoomer en plein écran) ou icône si aucune
-  photo n'est encore disponible.
-- **Résumé vidéo** de l'animal : une courte vidéo (effet de zoom
-  doux, 5 s) générée automatiquement à partir de la photo du produit.
-  Si aucune vidéo n'existe encore pour un produit (cas des poussins,
-  en attendant de vraies photos/vidéos), un message « Vidéo bientôt
-  disponible » s'affiche à la place — rien n'est jamais inventé.
+Accessible depuis une carte produit (double-clic sur la photo,
+bouton loupe, ou clic sur le nom). Elle affiche :
+- Photo en grand (clic pour zoomer en plein écran) ou icône si
+  aucune photo n'est encore disponible.
 - Prix, stock, description complète, caractéristiques (catégorie,
   type, race, origine, disponibilité).
 - Sélecteur de quantité + ajout au panier, favoris, partage
   (WhatsApp ou copie du lien).
 - Produits similaires (même catégorie).
-- **Espace de discussion** : chaque produit a son propre fil
-  d'échange (nom + message). Les messages sont sauvegardés en local
-  sur l'appareil du visiteur, avec horodatage, et un compteur
-  d'avis apparaît aussi sur la carte produit de la boutique.
+- **Espace de discussion** partagé entre tous les visiteurs via la
+  table Supabase `comments` (nom + message, horodatage). Le
+  compteur d'avis correspondant apparaît aussi sur la carte produit
+  de la boutique.
 
-## Bon à savoir sur la discussion et les avis
-
-Le site étant 100 % front-end (pas de serveur), les messages postés
-dans l'espace de discussion sont enregistrés dans le `localStorage`
-du navigateur de chaque visiteur : ils ne sont donc visibles que sur
-l'appareil qui les a écrits, pas partagés entre tous les visiteurs du
-site. Pour un vrai forum public partagé entre tous les clients, il
-faudrait brancher un petit backend (ou un service comme Firebase/
-Supabase) — la structure du code (`CommentsStore` dans `comments.js`)
-est prête pour être remplacée par de vrais appels réseau le jour où
-ce sera nécessaire.
-
-## Ajouter un vrai produit poussin (photo + vidéo)
-
-1. Ajoute la photo dans `images/`.
-2. Dans `data/products.js`, renseigne le champ `image` du produit
-   poussin concerné (au lieu de `null`).
-3. Génère sa vidéo de résumé avec ffmpeg (ou toute autre vidéo de ton
-   choix, tant qu'elle porte le bon nom) :
-
-   ```bash
-   ffmpeg -loop 1 -i images/ta-photo.jpg \
-     -vf "scale=1280:-2,crop=1280:720,zoompan=z='min(zoom+0.0018,1.18)':d=125:s=1280x720:fps=25,format=yuv420p" \
-     -t 5 -c:v libx264 -pix_fmt yuv420p -movflags +faststart \
-     videos/product-<id>.mp4
-   ```
+### Commande
+Depuis le panier (accueil ou fiche produit), la commande est :
+1. enregistrée dans Supabase (`orders` + `order_items`) ;
+2. enregistrée aussi en local (`localStorage`, historique de
+   secours si Supabase est momentanément indisponible) ;
+3. suivie d'une décrémentation du stock du produit dans Supabase
+   (best-effort : la commande reste valable même si cette étape
+   échoue) ;
+4. proposée en récapitulatif pour envoi via WhatsApp.
 
 ## Personnalisation rapide
 
 - Numéro WhatsApp et frais de livraison : en haut de `app.js`, objet
-  `CONFIG`.
-- Catalogue (dont les nouveaux champs optionnels `breed`/`origin`
-  utilisés sur la fiche produit) : `data/products.js`.
+  `CONFIG` (et section équivalente dans `produit.html`).
+- URL/clé Supabase : constantes `SUPABASE_URL` / `SUPABASE_ANON_KEY`
+  en haut de `app.js` et de `produit.html`.
+- Catalogue : directement dans la table `products` sur Supabase.
 - Couleurs / typographies : variables CSS en haut de `style.css`.
