@@ -49,10 +49,11 @@ URL : https://dbxsekobebluktlwpvcd.supabase.co
 | `order_items`  | Détail des produits commandés par commande                   |
 | `comments`     | Avis par produit (`product_id`, `name`, `content`, `created_at`) |
 
-La table `comments` doit être créée manuellement dans le
-**SQL Editor** de Supabase (voir plus bas) — sans elle, le site
-retombe automatiquement sur un stockage local des avis (visible sur
-l'appareil du visiteur uniquement).
+Les tables `orders`, `order_items` et `comments` doivent être créées
+manuellement dans le **SQL Editor** de Supabase (scripts complets
+plus bas). Sans elles, le site retombe automatiquement sur un
+stockage local (commandes et avis visibles uniquement sur
+l'appareil du visiteur).
 
 ### Stockage (Storage)
 
@@ -66,10 +67,83 @@ Dans les trois cas, le code résout automatiquement l'URL publique
 finale (`getStorageUrl()` dans `app.js`, `resolveImageUrl()` dans
 `produit.html`).
 
-### Créer la table `comments`
+### Créer les tables (`orders`, `order_items`, `comments`)
 
-À coller dans le SQL Editor de Supabase si la table n'existe pas
-encore (adapté à un `products.id` de type `int8`/`bigint`) :
+À coller dans le SQL Editor de Supabase si les tables n'existent pas
+encore (adapté à un `products.id` de type `int8`/`bigint`).
+
+#### `orders` et `order_items`
+
+Utilisées par le tunnel de commande (`app.js` et `produit.html`) :
+
+```sql
+create table if not exists public.orders (
+    id                bigint generated always as identity primary key,
+    order_number      text not null unique,
+    customer_name     text not null,
+    customer_phone    text not null,
+    customer_address  text,
+    customer_city     text,
+    customer_email    text,
+    customer_note     text,
+    subtotal          numeric not null default 0,
+    delivery_fee      numeric not null default 0,
+    total             numeric not null default 0,
+    status            text not null default 'pending',
+    created_at        timestamptz not null default now()
+);
+
+create table if not exists public.order_items (
+    id          bigint generated always as identity primary key,
+    order_id    bigint not null references public.orders (id) on delete cascade,
+    product_id  bigint references public.products (id) on delete set null,
+    quantity    integer not null,
+    unit_price  numeric not null,
+    total       numeric not null,
+    created_at  timestamptz not null default now()
+);
+
+create index if not exists order_items_order_id_idx
+    on public.order_items (order_id);
+
+create index if not exists order_items_product_id_idx
+    on public.order_items (product_id);
+
+alter table public.orders enable row level security;
+alter table public.order_items enable row level security;
+
+-- lecture publique (facultatif, à retirer si les commandes ne
+-- doivent pas être lisibles par n'importe qui via la clé anon)
+create policy "Lecture publique des commandes"
+    on public.orders
+    for select
+    to anon
+    using (true);
+
+create policy "Lecture publique des lignes de commande"
+    on public.order_items
+    for select
+    to anon
+    using (true);
+
+-- indispensable : le site (clé anon) doit pouvoir créer les commandes
+create policy "Création publique de commandes"
+    on public.orders
+    for insert
+    to anon
+    with check (true);
+
+create policy "Création publique de lignes de commande"
+    on public.order_items
+    for insert
+    to anon
+    with check (true);
+```
+
+#### `comments`
+
+Utilisée par l'espace de discussion de la fiche produit
+(`produit.html`) :
 
 ```sql
 create table if not exists public.comments (
