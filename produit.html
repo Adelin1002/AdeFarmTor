@@ -2524,7 +2524,13 @@
         let cart = loadCart();
 
         let favorites = loadFavorites();
-        let commentsTableAvailable = false;
+        /*
+         * On suppose la table Supabase "comments" disponible par défaut :
+         * loadComments()/submitComment() basculent automatiquement vers un
+         * repli localStorage (voir plus bas) si l'appel Supabase renvoie
+         * l'erreur PGRST205 (table absente).
+         */
+        let commentsTableAvailable = true;
 
 
 
@@ -3647,6 +3653,22 @@ function showProductError(message = "Impossible de charger ce produit.") {
 
                         ...product,
 
+                        /*
+                         * BUG CORRIGÉ : product.image est le nom de
+                         * fichier brut stocké en base (ex.
+                         * "coq-masira-mainty.jpg"), pas une URL. Sans
+                         * cette résolution, la carte du panier essayait
+                         * de charger l'image comme un chemin relatif au
+                         * site → 404. On la résout ici, comme le fait
+                         * déjà renderProductImage() pour la fiche produit.
+                         */
+                        image:
+                            resolveImageUrl(
+                                product.image ||
+                                product.image_url ||
+                                ""
+                            ),
+
                         quantity:
                             cartItem.quantity
 
@@ -4433,6 +4455,35 @@ function showProductError(message = "Impossible de charger ce produit.") {
                 );
 
             }
+
+
+            /*
+             * Décrément du stock (best-effort) : la commande reste
+             * valable même si cette mise à jour échoue.
+             */
+            await Promise.all(
+                items.map(item => {
+
+                    const newStock = Math.max(
+                        0,
+                        Number(item.stock || 0) - Number(item.quantity)
+                    );
+
+                    return supabase
+                        .from("products")
+                        .update({ stock: newStock })
+                        .eq("id", item.id)
+                        .then(({ error: stockError }) => {
+                            if (stockError) {
+                                console.warn(
+                                    "Stock non mis à jour :",
+                                    stockError
+                                );
+                            }
+                        });
+
+                })
+            );
 
 
             window.currentOrder = {

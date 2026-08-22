@@ -227,6 +227,12 @@ let currentOrder = null;
 
 let isProductsLoading = false;
 
+/*
+    Nombre d'avis par produit (id -> compte), rempli par
+    loadCommentCounts() une fois les produits chargés.
+*/
+let commentCounts = {};
+
 
 /* =========================================================
    4. DOM
@@ -324,6 +330,9 @@ const DOM = {
     checkoutForm:
         document.querySelector("#checkoutForm"),
 
+    checkoutSubmitBtn:
+        document.querySelector("#checkoutSubmitBtn"),
+
     checkoutSummaryItems:
         document.querySelector("#checkoutSummaryItems"),
 
@@ -415,6 +424,13 @@ document.addEventListener(
         */
 
         await loadProducts();
+
+
+        /*
+            Compteur d'avis par produit
+        */
+
+        await loadCommentCounts();
 
 
         /*
@@ -533,6 +549,96 @@ async function loadProducts() {
         isProductsLoading = false;
 
     }
+
+}
+
+
+/* =========================================================
+   6bis. COMPTEUR D'AVIS PAR PRODUIT
+========================================================= */
+
+/*
+    Avant (v1) : le compteur d'avis affiché sur chaque carte
+    produit venait de `window.CommentsStore` (défini dans
+    l'ancien comments.js). Ce fichier n'existe plus depuis le
+    passage à Supabase : le compteur restait donc bloqué à 0.
+
+    Ici, on récupère le vrai nombre d'avis par produit depuis
+    la table Supabase "comments". Si cette table n'existe pas
+    encore (ou si Supabase est indisponible), on retombe sur
+    les avis enregistrés localement (mêmes clés que produit.html :
+    "adefarmtor_comments_<id>").
+*/
+async function loadCommentCounts() {
+
+    commentCounts = {};
+
+    if (supabase) {
+
+        try {
+
+            const { data, error } =
+                await supabase
+                    .from("comments")
+                    .select("product_id");
+
+            if (!error && Array.isArray(data)) {
+
+                data.forEach(row => {
+
+                    const key =
+                        String(row.product_id);
+
+                    commentCounts[key] =
+                        (commentCounts[key] || 0) + 1;
+
+                });
+
+                return;
+
+            }
+
+        } catch (error) {
+
+            console.warn(
+                "Compteur d'avis indisponible via Supabase :",
+                error
+            );
+
+        }
+
+    }
+
+    /* Repli : avis stockés localement, produit par produit */
+    products.forEach(product => {
+
+        try {
+
+            const saved = JSON.parse(
+                localStorage.getItem(
+                    `adefarmtor_comments_${product.id}`
+                ) || "[]"
+            );
+
+            if (Array.isArray(saved) && saved.length) {
+
+                commentCounts[String(product.id)] =
+                    saved.length;
+
+            }
+
+        } catch (error) {
+            /* stockage local indisponible, on ignore */
+        }
+
+    });
+
+}
+
+
+function getCommentCount(productId) {
+
+    return commentCounts[String(productId)] || 0;
 
 }
 
@@ -1714,11 +1820,7 @@ function createProductCard(product) {
         `;
 
     const commentCount =
-        window.CommentsStore
-            ? window.CommentsStore.count(
-                product.id
-            )
-            : 0;
+        getCommentCount(product.id);
 
 
     return `
@@ -2906,28 +3008,16 @@ function updateCart() {
 /* =========================================================
    40. ITEM PANIER
 ========================================================= */
+/*
+    Avant : cette fonction appelait directement
+    supabase.storage.from(...).getPublicUrl(...), ce qui est
+    fragile (échoue si `supabase` n'est pas encore initialisé)
+    et fait doublon avec getStorageUrl()/getProductImageUrl()
+    (section 1) qui gère déjà tous les cas (URL déjà complète,
+    chemin relatif, etc.) sans dépendre du client Supabase.
+*/
 function getSupabaseImageUrl(image) {
-    if (!image) return "";
-
-    // Déjà une URL complète Supabase
-    if (
-        image.startsWith("http://") ||
-        image.startsWith("https://")
-    ) {
-        return image;
-    }
-
-    // Nettoyage du chemin
-    let path = String(image)
-        .replace(/^\/+/, "")
-        .replace(/^images\//, "");
-
-    // Bucket Supabase : images
-    const { data } = supabase.storage
-        .from("images")
-        .getPublicUrl(path);
-
-    return data?.publicUrl || "";
+    return getStorageUrl(image, STORAGE_BUCKETS.images);
 }
 
 function createCartItem(item) {
@@ -3287,7 +3377,7 @@ function renderCheckoutSummary() {
    45. CHECKOUT
 ========================================================= */
 
-function handleCheckout(event) {
+async function handleCheckout(event) {
 
     event.preventDefault();
 
@@ -3378,10 +3468,188 @@ function handleCheckout(event) {
     }
 
 
+    const items =
+        getCartItems();
+
+    const subtotal =
+        getCartSubtotal();
+
+    const delivery =
+        getDeliveryFee();
+
+    const total =
+        getCartTotal();
+
+    const orderNumber =
+        generateOrderNumber();
+
+
+    const submitLabel =
+        DOM.checkoutSubmitBtn
+            ? DOM.checkoutSubmitBtn.innerHTML
+            : "";
+
+    if (DOM.checkoutSubmitBtn) {
+
+        DOM.checkoutSubmitBtn.disabled =
+            true;
+
+        DOM.checkoutSubmitBtn.innerHTML = `
+            <i class="fa-solid fa-spinner fa-spin"></i>
+            Enregistrement...
+        `;
+
+    }
+
+
+    /*
+        IMPORTANT :
+
+        Avant, une commande passée depuis le panier de la
+        boutique (index.html) n'était enregistrée qu'en
+        localStorage : elle n'apparaissait jamais dans
+        Supabase, contrairement à une commande passée depuis
+        une fiche produit (produit.html). On aligne donc les
+        deux parcours : la commande est enregistrée dans les
+        tables Supabase "orders" / "order_items", avec un
+        repli silencieux (la commande reste valable en local +
+        WhatsApp) si Supabase est indisponible ou si les
+        tables n'existent pas encore.
+    */
+    if (supabase) {
+
+        try {
+
+            const {
+                data,
+                error
+            } = await supabase
+                .from("orders")
+                .insert({
+                    order_number: orderNumber,
+                    customer_name: customer.name,
+                    customer_phone: customer.phone,
+                    customer_address: customer.address,
+                    customer_city: customer.city,
+                    customer_email: customer.email,
+                    customer_note: customer.note,
+                    subtotal,
+                    delivery_fee: delivery,
+                    total,
+                    status: "pending"
+                })
+                .select()
+                .single();
+
+            if (error) {
+
+                console.error(
+                    "Erreur création commande Supabase :",
+                    error
+                );
+
+            } else if (data) {
+
+                const orderItems =
+                    items.map(item => ({
+
+                        order_id: data.id,
+
+                        product_id: item.id,
+
+                        quantity: item.quantity,
+
+                        unit_price: item.price,
+
+                        total:
+                            Number(item.price) *
+                            item.quantity
+
+                    }));
+
+                const itemsResult =
+                    await supabase
+                        .from("order_items")
+                        .insert(orderItems);
+
+                if (itemsResult.error) {
+
+                    console.warn(
+                        "order_items non enregistré :",
+                        itemsResult.error
+                    );
+
+                }
+
+
+                /*
+                    Décrément du stock (best-effort) : la
+                    commande reste valable même si cette mise
+                    à jour échoue.
+                */
+                await Promise.all(
+                    items.map(item => {
+
+                        const newStock =
+                            Math.max(
+                                0,
+                                Number(item.stock || 0) -
+                                Number(item.quantity)
+                            );
+
+                        return supabase
+                            .from("products")
+                            .update({ stock: newStock })
+                            .eq("id", item.id)
+                            .then(({ error: stockError }) => {
+
+                                if (stockError) {
+
+                                    console.warn(
+                                        "Stock non mis à jour :",
+                                        stockError
+                                    );
+
+                                    return;
+
+                                }
+
+                                const product =
+                                    products.find(
+                                        p =>
+                                            String(p.id) ===
+                                            String(item.id)
+                                    );
+
+                                if (product) {
+
+                                    product.stock =
+                                        newStock;
+
+                                }
+
+                            });
+
+                    })
+                );
+
+            }
+
+        } catch (error) {
+
+            console.error(
+                "Erreur Supabase lors de la commande :",
+                error
+            );
+
+        }
+
+    }
+
+
     const order = {
 
-        id:
-            generateOrderNumber(),
+        id: orderNumber,
 
         date:
             new Date()
@@ -3389,17 +3657,13 @@ function handleCheckout(event) {
 
         customer,
 
-        items:
-            getCartItems(),
+        items,
 
-        subtotal:
-            getCartSubtotal(),
+        subtotal,
 
-        delivery:
-            getDeliveryFee(),
+        delivery,
 
-        total:
-            getCartTotal()
+        total
 
     };
 
@@ -3423,6 +3687,17 @@ function handleCheckout(event) {
     }
 
 
+    if (DOM.checkoutSubmitBtn) {
+
+        DOM.checkoutSubmitBtn.disabled =
+            false;
+
+        DOM.checkoutSubmitBtn.innerHTML =
+            submitLabel;
+
+    }
+
+
     DOM.checkoutForm
         ?.reset();
 
@@ -3430,6 +3705,8 @@ function handleCheckout(event) {
     closeCheckoutModal();
 
     clearCart();
+
+    renderProducts();
 
 
     DOM.successModal
