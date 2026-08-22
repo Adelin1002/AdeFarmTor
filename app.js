@@ -1,159 +1,855 @@
 
 /* =========================================================
-   ADE FARM TOR — APP.JS
-   Boutique locale de coqs, poules et œufs
-   Backend : aucun
-   Data : JavaScript / localStorage
+   ADE FARM TOR — APP.JS 2.0
+   Boutique locale de coqs, poules, poussins et œufs
+
+   VERSION 2.0
+   - Produits depuis Supabase
+   - Panier localStorage
+   - Favoris localStorage
+   - Recherche
+   - Filtres
+   - Tri
+   - Checkout
+   - Commande locale
+   - WhatsApp
+   - Compatible avec l'ancien index.html   
 ========================================================= */
 
 "use strict";
 
 
 /* =========================================================
-   1. CONFIGURATION
+   1. SUPABASE
+========================================================= */
+
+const SUPABASE_URL =
+    "https://dbxsekobebluktlwpvcd.supabase.co";
+
+const SUPABASE_ANON_KEY =
+    "sb_publishable_U1tRJUV7a5b1rNN_d7kBFQ_OWwRgFg6";
+
+
+let supabase = null;
+
+
+/*
+    On charge Supabase dynamiquement.
+
+    Cela permet de conserver :
+
+    <script src="app.js"></script>
+
+    dans index.html.
+
+    Il n'est donc PAS nécessaire de transformer
+    app.js en type="module".
+*/
+async function initSupabase() {
+
+    try {
+
+        const module = await import(
+            "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm"
+        );
+
+        supabase = module.createClient(
+            SUPABASE_URL,
+            SUPABASE_ANON_KEY
+        );
+
+        console.log("✅ Supabase connecté");
+
+        return true;
+
+    } catch (error) {
+
+        console.error(
+            "❌ Impossible de charger Supabase :",
+            error
+        );
+
+        return false;
+
+    }
+
+}
+
+/* =========================================================
+   SUPABASE STORAGE
+   ========================================================= */
+
+const STORAGE_BUCKETS = {
+    images: "images",
+    videos: "videos"
+};
+
+/**
+ * Transforme :
+ *   coq-masira-mainty.jpg
+ *
+ * en :
+ *   https://dbxsekobebluktlwpvcd.supabase.co/storage/v1/object/public/images/coq-masira-mainty.jpg
+ *
+ * Accepte aussi :
+ *   images/coq-masira-mainty.jpg
+ *   /images/coq-masira-mainty.jpg
+ *   URL Supabase déjà complète
+ */
+function getStorageUrl(path, bucket = "images") {
+
+    if (!path) {
+        return "";
+    }
+
+    path = String(path).trim();
+
+    if (!path) {
+        return "";
+    }
+
+    /* Déjà une URL complète */
+    if (
+        path.startsWith("http://") ||
+        path.startsWith("https://") ||
+        path.startsWith("blob:") ||
+        path.startsWith("data:")
+    ) {
+        return path;
+    }
+
+    /* Nettoyage */
+    path = path
+        .replace(/^\/+/, "")
+        .replace(/^images\//i, "")
+        .replace(/^videos\//i, "");
+
+    const baseUrl = SUPABASE_URL.replace(/\/+$/, "");
+
+    return `${baseUrl}/storage/v1/object/public/${bucket}/${path}`;
+}
+
+
+/**
+ * Image produit
+ */
+function getProductImageUrl(product) {
+
+    if (!product) {
+        return "";
+    }
+
+    return getStorageUrl(
+        product.image || product.image_url || "",
+        STORAGE_BUCKETS.images
+    );
+}
+
+
+/**
+ * Vidéo produit
+ */
+function getProductVideoUrl(product) {
+
+    if (!product) {
+        return "";
+    }
+
+    return getStorageUrl(
+        product.video || product.video_url || "",
+        STORAGE_BUCKETS.videos
+    );
+}
+
+
+/* =========================================================
+   2. CONFIGURATION
 ========================================================= */
 
 const CONFIG = {
+
     currency: "Ar",
+
     deliveryFee: 3000,
 
-    // Remplace par ton numéro WhatsApp.
-    // Format international sans + ni espaces.
     whatsappNumber: "261381130208",
 
     storage: {
+
         cart: "adefarmtor_cart",
+
         favorites: "adefarmtor_favorites",
+
         orders: "adefarmtor_orders"
+
     }
+
 };
 
 
 /* =========================================================
-   2. ÉTAT DE L'APPLICATION
-   (les produits viennent de data/products.js, chargé avant ce fichier)
+   3. ÉTAT GLOBAL
 ========================================================= */
 
+
+/*
+    IMPORTANT :
+
+    Avant :
+
+        products
+
+    venait de data/products.js.
+
+    Maintenant :
+
+        products
+
+    est rempli depuis Supabase.
+
+    Il n'y a donc plus de conflit avec un autre
+    "const products".
+*/
+
+let products = [];
+
 let cart = loadCart();
+
 let favorites = loadFavorites();
 
 let currentFilter = "all";
+
 let searchTerm = "";
+
 let currentSort = "default";
+
+let currentOrder = null;
+
+let isProductsLoading = false;
 
 
 /* =========================================================
-   3. DOM
+   4. DOM
 ========================================================= */
 
 const DOM = {
+
     body: document.body,
+
     header: document.querySelector("#header"),
 
     productsGrid: document.querySelector("#productsGrid"),
+
     emptyProducts: document.querySelector("#emptyProducts"),
+
     resetFilters: document.querySelector("#resetFilters"),
+
     viewAllBtn: document.querySelector("#viewAllBtn"),
+
     filters: document.querySelector("#filters"),
+
     productsCount: document.querySelector("#productsCount"),
+
     sortSelect: document.querySelector("#sortSelect"),
 
-    categoryCards: document.querySelectorAll(".category-card"),
-    footerFilterLinks: document.querySelectorAll("[data-footer-filter]"),
+    categoryCards:
+        document.querySelectorAll(".category-card"),
 
-    cartBtn: document.querySelector("#cartBtn"),
-    cartCount: document.querySelector("#cartCount"),
+    footerFilterLinks:
+        document.querySelectorAll("[data-footer-filter]"),
 
-    cartSidebar: document.querySelector("#cartSidebar"),
-    cartOverlay: document.querySelector("#cartOverlay"),
-    cartItems: document.querySelector("#cartItems"),
-    cartFooter: document.querySelector("#cartFooter"),
+    cartBtn:
+        document.querySelector("#cartBtn"),
 
-    cartSubtotal: document.querySelector("#cartSubtotal"),
-    cartDelivery: document.querySelector("#cartDelivery"),
-    cartTotal: document.querySelector("#cartTotal"),
+    cartCount:
+        document.querySelector("#cartCount"),
 
-    emptyCart: document.querySelector("#emptyCart"),
-    continueShopping: document.querySelector("#continueShopping"),
-    closeCart: document.querySelector("#closeCart"),
+    cartSidebar:
+        document.querySelector("#cartSidebar"),
 
-    searchBtn: document.querySelector("#searchBtn"),
-    searchPanel: document.querySelector("#searchPanel"),
-    searchInput: document.querySelector("#searchInput"),
-    closeSearch: document.querySelector("#closeSearch"),
+    cartOverlay:
+        document.querySelector("#cartOverlay"),
 
-    menuBtn: document.querySelector("#menuBtn"),
-    mobileMenu: document.querySelector("#mobileMenu"),
+    cartItems:
+        document.querySelector("#cartItems"),
 
-    checkoutBtn: document.querySelector("#checkoutBtn"),
+    cartFooter:
+        document.querySelector("#cartFooter"),
 
-    checkoutModal: document.querySelector("#checkoutModal"),
-    closeCheckout: document.querySelector("#closeCheckout"),
+    cartSubtotal:
+        document.querySelector("#cartSubtotal"),
 
-    checkoutForm: document.querySelector("#checkoutForm"),
-    checkoutSummaryItems: document.querySelector("#checkoutSummaryItems"),
-    checkoutTotal: document.querySelector("#checkoutTotal"),
+    cartDelivery:
+        document.querySelector("#cartDelivery"),
 
-    successModal: document.querySelector("#successModal"),
-    closeSuccess: document.querySelector("#closeSuccess"),
-    orderNumber: document.querySelector("#orderNumber"),
-    successContinue: document.querySelector("#successContinue"),
-    whatsappBtn: document.querySelector("#whatsappBtn"),
+    cartTotal:
+        document.querySelector("#cartTotal"),
 
-    backTop: document.querySelector("#backTop"),
+    emptyCart:
+        document.querySelector("#emptyCart"),
 
-    toastContainer: document.querySelector("#toastContainer"),
+    continueShopping:
+        document.querySelector("#continueShopping"),
 
-    currentYear: document.querySelector("#currentYear")
+    closeCart:
+        document.querySelector("#closeCart"),
+
+    searchBtn:
+        document.querySelector("#searchBtn"),
+
+    searchPanel:
+        document.querySelector("#searchPanel"),
+
+    searchInput:
+        document.querySelector("#searchInput"),
+
+    closeSearch:
+        document.querySelector("#closeSearch"),
+
+    menuBtn:
+        document.querySelector("#menuBtn"),
+
+    mobileMenu:
+        document.querySelector("#mobileMenu"),
+
+    checkoutBtn:
+        document.querySelector("#checkoutBtn"),
+
+    checkoutModal:
+        document.querySelector("#checkoutModal"),
+
+    closeCheckout:
+        document.querySelector("#closeCheckout"),
+
+    checkoutForm:
+        document.querySelector("#checkoutForm"),
+
+    checkoutSummaryItems:
+        document.querySelector("#checkoutSummaryItems"),
+
+    checkoutTotal:
+        document.querySelector("#checkoutTotal"),
+
+    successModal:
+        document.querySelector("#successModal"),
+
+    closeSuccess:
+        document.querySelector("#closeSuccess"),
+
+    orderNumber:
+        document.querySelector("#orderNumber"),
+
+    successContinue:
+        document.querySelector("#successContinue"),
+
+    whatsappBtn:
+        document.querySelector("#whatsappBtn"),
+
+    backTop:
+        document.querySelector("#backTop"),
+
+    toastContainer:
+        document.querySelector("#toastContainer"),
+
+    currentYear:
+        document.querySelector("#currentYear")
+
 };
 
 
 /* =========================================================
-   4. INITIALISATION
+   5. INITIALISATION
 ========================================================= */
 
-document.addEventListener("DOMContentLoaded", () => {
+document.addEventListener(
+    "DOMContentLoaded",
+    async () => {
 
-    initNavigation();
-    initSearch();
-    initFilters();
-    initCategoryShortcuts();
-    initCart();
-    initCheckout();
-    initScroll();
-
-    applyUrlParams();
-
-    renderProducts();
-    updateCart();
-    setCurrentYear();
-
-});
+        console.log(
+            "🐔 AdeFarm Tor 2.0 — démarrage..."
+        );
 
 
-// Permet à d'autres pages (ex. produit.html) de rediriger vers la
-// boutique avec un filtre ou une recherche déjà appliqués :
-// index.html?filter=coq#produits
+        initNavigation();
+
+        initSearch();
+
+        initFilters();
+
+        initCategoryShortcuts();
+
+        initCart();
+
+        initCheckout();
+
+        initScroll();
+
+        applyUrlParams();
+
+        setCurrentYear();
+
+        updateCart();
+
+
+        /*
+            Connexion Supabase
+        */
+
+        const connected =
+            await initSupabase();
+
+
+        if (!connected) {
+
+            showProductsError(
+                "Impossible de se connecter à Supabase."
+            );
+
+            return;
+
+        }
+
+
+        /*
+            Chargement des produits
+        */
+
+        await loadProducts();
+
+
+        /*
+            Rendu final
+        */
+
+        renderProducts();
+
+        updateCart();
+
+
+        console.log(
+            "✅ AdeFarm Tor 2.0 prêt"
+        );
+
+    }
+);
+
+
+/* =========================================================
+   6. CHARGEMENT PRODUITS SUPABASE
+========================================================= */
+
+async function loadProducts() {
+
+    if (!supabase) {
+
+        console.error(
+            "Supabase n'est pas initialisé."
+        );
+
+        return [];
+
+    }
+
+
+    if (isProductsLoading) {
+
+        return products;
+
+    }
+
+
+    isProductsLoading = true;
+
+
+    try {
+
+        showProductsLoading();
+
+
+        const {
+            data,
+            error
+        } = await supabase
+
+            .from("products")
+
+            .select("*")
+
+            .order(
+                "created_at",
+                {
+                    ascending: false
+                }
+            );
+
+
+        if (error) {
+
+            console.error(
+                "❌ Erreur Supabase :",
+                error
+            );
+
+            showProductsError(
+                "Impossible de charger les produits."
+            );
+
+            return [];
+
+        }
+
+
+        products = Array.isArray(data)
+
+            ? data.map(normalizeProduct)
+
+            : [];
+
+
+        console.log(
+            `✅ ${products.length} produit(s) chargé(s)`
+        );
+
+
+        return products;
+
+    } catch (error) {
+
+        console.error(
+            "❌ Erreur chargement produits :",
+            error
+        );
+
+
+        showProductsError(
+            "Une erreur est survenue lors du chargement."
+        );
+
+
+        return [];
+
+    } finally {
+
+        isProductsLoading = false;
+
+    }
+
+}
+
+
+/* =========================================================
+   7. NORMALISATION PRODUIT
+========================================================= */
+
+/*
+    Cette fonction permet de supporter différentes
+    structures de données Supabase.
+
+    Exemple :
+
+    type = coq
+    category = Coq fermier
+
+    ou
+
+    type = poule
+    category = Poule pondeuse
+*/
+
+function normalizeProduct(product) {
+
+    const normalized = {
+        ...product,
+
+        id: normalizeProductId(product.id),
+
+        name:
+            product.name ||
+            "Produit sans nom",
+
+        type:
+            String(
+                product.type ||
+                product.category_type ||
+                product.category ||
+                "autre"
+            )
+                .toLowerCase()
+                .trim(),
+
+        category:
+            product.category ||
+            getCategoryLabel(product.type),
+
+        description:
+            product.description ||
+            "Produit fermier de qualité.",
+
+        price:
+            Number(product.price) || 0,
+
+        stock:
+            Number(product.stock) || 0,
+
+        unit:
+            product.unit ||
+            "unité",
+
+        /*
+         * IMPORTANT :
+         * Les fichiers viennent maintenant
+         * de Supabase Storage.
+         */
+        image:
+            getProductImageUrl(product),
+
+        video:
+            getProductVideoUrl(product),
+
+        badge:
+            product.badge ||
+            "",
+
+        emoji:
+            product.emoji ||
+            getProductEmoji(product.type),
+
+        created_at:
+            product.created_at ||
+            null
+    };
+
+    return normalized;
+}
+
+
+/* =========================================================
+   8. UTILITAIRES PRODUITS
+========================================================= */
+
+function normalizeProductId(id) {
+
+    /*
+        Si Supabase utilise UUID,
+        on conserve le UUID.
+
+        Si Supabase utilise un nombre,
+        on conserve le nombre.
+    */
+
+    if (
+        typeof id === "number"
+    ) {
+
+        return id;
+
+    }
+
+
+    if (
+        typeof id === "string" &&
+        /^\d+$/.test(id)
+    ) {
+
+        return Number(id);
+
+    }
+
+
+    return id;
+
+}
+
+
+function getCategoryLabel(type) {
+
+    const labels = {
+
+        coq: "Coq",
+
+        poule: "Poule",
+
+        oeuf: "Œuf",
+
+        poussin: "Poussin"
+
+    };
+
+
+    return labels[type] || "Produit";
+
+}
+
+
+function getProductEmoji(type) {
+
+    const emojis = {
+
+        coq: "🐓",
+
+        poule: "🐔",
+
+        oeuf: "🥚",
+
+        poussin: "🐣"
+
+    };
+
+
+    return emojis[type] || "🐔";
+
+}
+
+function normalizeCartItemImage(item) {
+
+    if (!item) {
+        return item;
+    }
+
+    return {
+        ...item,
+        image: getStorageUrl(
+            item.image || item.image_url || "",
+            "images"
+        )
+    };
+}
+
+
+/* =========================================================
+   9. AFFICHAGE CHARGEMENT
+========================================================= */
+
+function showProductsLoading() {
+
+    if (!DOM.productsGrid) return;
+
+
+    DOM.productsGrid.removeAttribute("hidden");
+
+
+    DOM.productsGrid.innerHTML = `
+
+        <div class="products-loading">
+
+            <i class="fa-solid fa-spinner fa-spin"></i>
+
+            <span>
+                Chargement des produits...
+            </span>
+
+        </div>
+
+    `;
+
+
+    DOM.emptyProducts?.setAttribute(
+        "hidden",
+        ""
+    );
+
+}
+
+
+/* =========================================================
+   10. ERREUR PRODUITS
+========================================================= */
+
+function showProductsError(message) {
+
+    if (!DOM.productsGrid) return;
+
+
+    DOM.productsGrid.removeAttribute("hidden");
+
+
+    DOM.productsGrid.innerHTML = `
+
+        <div class="products-loading">
+
+            <i class="fa-solid fa-triangle-exclamation"></i>
+
+            <h3>
+                Impossible de charger les produits
+            </h3>
+
+            <p>
+                ${escapeHTML(message)}
+            </p>
+
+            <button
+                type="button"
+                class="btn btn-primary"
+                id="retryProducts"
+            >
+                Réessayer
+            </button>
+
+        </div>
+
+    `;
+
+
+    DOM.emptyProducts?.setAttribute(
+        "hidden",
+        ""
+    );
+
+
+    document
+        .querySelector("#retryProducts")
+        ?.addEventListener(
+            "click",
+            async () => {
+
+                await loadProducts();
+
+                renderProducts();
+
+            }
+        );
+
+}
+
+
+/* =========================================================
+   11. URL PARAMÈTRES
+========================================================= */
+
 function applyUrlParams() {
 
-    const params = new URLSearchParams(window.location.search);
+    const params =
+        new URLSearchParams(
+            window.location.search
+        );
 
-    const filter = params.get("filter");
 
-    const search = params.get("search");
+    const filter =
+        params.get("filter");
+
+
+    const search =
+        params.get("search");
 
 
     if (filter) {
 
         currentFilter = filter;
 
+
         document
             .querySelectorAll(".filter-btn")
             .forEach(btn => {
 
                 btn.classList.toggle(
+
                     "active",
-                    (btn.dataset.filter || "all") === filter
+
+                    (
+                        btn.dataset.filter ||
+                        "all"
+                    ) === filter
+
                 );
 
             });
@@ -161,11 +857,18 @@ function applyUrlParams() {
     }
 
 
-    if (search && DOM.searchInput) {
+    if (
+        search &&
+        DOM.searchInput
+    ) {
 
-        DOM.searchInput.value = search;
+        DOM.searchInput.value =
+            search;
 
-        searchTerm = search.trim().toLowerCase();
+        searchTerm =
+            search
+                .trim()
+                .toLowerCase();
 
     }
 
@@ -173,21 +876,33 @@ function applyUrlParams() {
 
 
 /* =========================================================
-   5. UTILITAIRES
+   12. UTILITAIRES GÉNÉRAUX
 ========================================================= */
 
 function formatPrice(price) {
 
-    return new Intl.NumberFormat("fr-FR").format(price) + " " + CONFIG.currency;
+    return (
+        new Intl.NumberFormat(
+            "fr-FR"
+        ).format(
+            Number(price) || 0
+        )
+        +
+        " "
+        +
+        CONFIG.currency
+    );
 
 }
 
 
 function escapeHTML(value) {
 
-    const div = document.createElement("div");
+    const div =
+        document.createElement("div");
 
-    div.textContent = value ?? "";
+    div.textContent =
+        value ?? "";
 
     return div.innerHTML;
 
@@ -196,22 +911,36 @@ function escapeHTML(value) {
 
 function generateOrderNumber() {
 
-    const now = new Date();
+    const now =
+        new Date();
 
-    const year = now.getFullYear();
+    const year =
+        now.getFullYear();
 
-    const random = Math.floor(1000 + Math.random() * 9000);
+    const random =
+        Math.floor(
+            1000 +
+            Math.random() * 9000
+        );
+
 
     return `MP-${year}-${random}`;
 
 }
 
 
+/* =========================================================
+   13. LOCAL STORAGE — PANIER
+========================================================= */
+
 function saveCart() {
 
     localStorage.setItem(
+
         CONFIG.storage.cart,
+
         JSON.stringify(cart)
+
     );
 
 }
@@ -221,28 +950,54 @@ function loadCart() {
 
     try {
 
-        const saved = localStorage.getItem(
-            CONFIG.storage.cart
-        );
+        const saved =
+            localStorage.getItem(
+                CONFIG.storage.cart
+            );
 
-        return saved ? JSON.parse(saved) : [];
+        if (!saved) {
+            return [];
+        }
+
+        const parsed =
+            JSON.parse(saved);
+
+        if (!Array.isArray(parsed)) {
+            return [];
+        }
+
+        /*
+         * Conversion automatique des anciennes
+         * images locales vers Supabase Storage.
+         */
+        return parsed.map(
+            normalizeCartItemImage
+        );
 
     } catch (error) {
 
-        console.error("Erreur chargement panier :", error);
+        console.error(
+            "Erreur panier :",
+            error
+        );
 
         return [];
-
     }
-
 }
 
+
+/* =========================================================
+   14. LOCAL STORAGE — FAVORIS
+========================================================= */
 
 function saveFavorites() {
 
     localStorage.setItem(
+
         CONFIG.storage.favorites,
+
         JSON.stringify(favorites)
+
     );
 
 }
@@ -252,15 +1007,22 @@ function loadFavorites() {
 
     try {
 
-        const saved = localStorage.getItem(
-            CONFIG.storage.favorites
-        );
+        const saved =
+            localStorage.getItem(
+                CONFIG.storage.favorites
+            );
 
-        return saved ? JSON.parse(saved) : [];
+
+        return saved
+            ? JSON.parse(saved)
+            : [];
 
     } catch (error) {
 
-        console.error("Erreur chargement favoris :", error);
+        console.error(
+            "Erreur favoris :",
+            error
+        );
 
         return [];
 
@@ -270,84 +1032,181 @@ function loadFavorites() {
 
 
 /* =========================================================
-   6. NAVIGATION
+   15. NAVIGATION
 ========================================================= */
 
 function initNavigation() {
 
-    DOM.menuBtn?.addEventListener("click", () => {
+    DOM.menuBtn?.addEventListener(
+        "click",
+        () => {
 
-        const isOpen = DOM.mobileMenu?.classList.toggle("open");
-
-        DOM.menuBtn.setAttribute("aria-expanded", String(Boolean(isOpen)));
-
-        DOM.body.classList.toggle("no-scroll", Boolean(isOpen));
-
-    });
+            const isOpen =
+                DOM.mobileMenu
+                    ?.classList
+                    .toggle("open");
 
 
-    document.querySelectorAll(".mobile-link").forEach(link => {
+            DOM.menuBtn?.setAttribute(
 
-        link.addEventListener("click", () => {
+                "aria-expanded",
 
-            DOM.mobileMenu?.classList.remove("open");
+                String(
+                    Boolean(isOpen)
+                )
 
-            DOM.menuBtn?.setAttribute("aria-expanded", "false");
+            );
 
-            DOM.body.classList.remove("no-scroll");
+
+            DOM.body.classList.toggle(
+
+                "no-scroll",
+
+                Boolean(isOpen)
+
+            );
+
+        }
+    );
+
+
+    document
+        .querySelectorAll(".mobile-link")
+        .forEach(link => {
+
+            link.addEventListener(
+                "click",
+                () => {
+
+                    DOM.mobileMenu
+                        ?.classList
+                        .remove("open");
+
+
+                    DOM.menuBtn
+                        ?.setAttribute(
+                            "aria-expanded",
+                            "false"
+                        );
+
+
+                    DOM.body
+                        .classList
+                        .remove("no-scroll");
+
+                }
+            );
 
         });
 
-    });
 
+    const navLinks =
+        document.querySelectorAll(
+            ".nav-link"
+        );
 
-    const navLinks = document.querySelectorAll(".nav-link");
 
     navLinks.forEach(link => {
 
-        link.addEventListener("click", () => {
+        link.addEventListener(
+            "click",
+            () => {
 
-            navLinks.forEach(item => item.classList.remove("active"));
+                navLinks.forEach(
+                    item =>
+                        item.classList
+                            .remove("active")
+                );
 
-            link.classList.add("active");
 
-        });
+                link.classList.add(
+                    "active"
+                );
+
+            }
+        );
 
     });
 
 
-    // Scrollspy : met en surbrillance le lien de la section visible
-    const sections = ["accueil", "produits", "categories", "apropos", "contact"]
-        .map(id => document.getElementById(id))
+    const sections = [
+
+        "accueil",
+
+        "produits",
+
+        "categories",
+
+        "apropos",
+
+        "contact"
+
+    ]
+        .map(
+            id =>
+                document.getElementById(id)
+        )
         .filter(Boolean);
 
-    if (sections.length && "IntersectionObserver" in window) {
 
-        const observer = new IntersectionObserver(entries => {
+    if (
+        sections.length &&
+        "IntersectionObserver" in window
+    ) {
 
-            entries.forEach(entry => {
+        const observer =
+            new IntersectionObserver(
 
-                if (!entry.isIntersecting) return;
+                entries => {
 
-                const id = entry.target.id;
+                    entries.forEach(
+                        entry => {
 
-                navLinks.forEach(link => {
+                            if (
+                                !entry.isIntersecting
+                            ) return;
 
-                    link.classList.toggle(
-                        "active",
-                        link.getAttribute("href") === `#${id}`
+
+                            const id =
+                                entry.target.id;
+
+
+                            navLinks.forEach(
+                                link => {
+
+                                    link.classList.toggle(
+
+                                        "active",
+
+                                        link.getAttribute(
+                                            "href"
+                                        ) ===
+                                        `#${id}`
+
+                                    );
+
+                                }
+                            );
+
+                        }
                     );
 
-                });
+                },
 
-            });
+                {
+                    rootMargin:
+                        "-45% 0px -50% 0px",
 
-        }, {
-            rootMargin: "-45% 0px -50% 0px",
-            threshold: 0
-        });
+                    threshold: 0
+                }
 
-        sections.forEach(section => observer.observe(section));
+            );
+
+
+        sections.forEach(
+            section =>
+                observer.observe(section)
+        );
 
     }
 
@@ -355,206 +1214,351 @@ function initNavigation() {
 
 
 /* =========================================================
-   7. RECHERCHE
+   16. RECHERCHE
 ========================================================= */
 
 function initSearch() {
 
-    DOM.searchBtn?.addEventListener("click", () => {
+    DOM.searchBtn?.addEventListener(
+        "click",
+        () => {
 
-        DOM.searchPanel?.classList.toggle("open");
-
-        if (DOM.searchPanel?.classList.contains("open")) {
-
-            setTimeout(() => {
-
-                DOM.searchInput?.focus();
-
-            }, 100);
-
-        }
-
-    });
+            DOM.searchPanel
+                ?.classList
+                .toggle("open");
 
 
-    DOM.closeSearch?.addEventListener("click", () => {
+            if (
+                DOM.searchPanel
+                    ?.classList
+                    .contains("open")
+            ) {
 
-        closeSearchPanel();
+                setTimeout(
+                    () => {
 
-    });
+                        DOM.searchInput
+                            ?.focus();
 
+                    },
+                    100
+                );
 
-    DOM.searchInput?.addEventListener("input", event => {
-
-        searchTerm = event.target.value.trim().toLowerCase();
-
-        renderProducts();
-
-    });
-
-
-    DOM.searchInput?.addEventListener("keydown", event => {
-
-        if (event.key === "Escape") {
-
-            closeSearchPanel();
+            }
 
         }
+    );
 
-    });
+
+    DOM.closeSearch?.addEventListener(
+        "click",
+        closeSearchPanel
+    );
+
+
+    DOM.searchInput?.addEventListener(
+        "input",
+        event => {
+
+            searchTerm =
+                event.target.value
+                    .trim()
+                    .toLowerCase();
+
+
+            renderProducts();
+
+        }
+    );
+
+
+    DOM.searchInput?.addEventListener(
+        "keydown",
+        event => {
+
+            if (
+                event.key === "Escape"
+            ) {
+
+                closeSearchPanel();
+
+            }
+
+        }
+    );
 
 }
 
 
 function closeSearchPanel() {
 
-    DOM.searchPanel?.classList.remove("open");
+    DOM.searchPanel
+        ?.classList
+        .remove("open");
 
 }
 
 
 /* =========================================================
-   8. FILTRES
+   17. FILTRES
 ========================================================= */
 
 function initFilters() {
 
-    DOM.filters?.addEventListener("click", event => {
+    DOM.filters?.addEventListener(
+        "click",
+        event => {
 
-        const button = event.target.closest(".filter-btn");
-
-        if (!button) return;
-
-        setActiveFilter(button.dataset.filter || "all");
-
-    });
-
-
-    DOM.resetFilters?.addEventListener("click", () => {
-
-        resetProducts();
-
-    });
+            const button =
+                event.target.closest(
+                    ".filter-btn"
+                );
 
 
-    DOM.viewAllBtn?.addEventListener("click", () => {
-
-        resetProducts();
-
-        document.querySelector("#produits")?.scrollIntoView({ behavior: "smooth" });
-
-    });
+            if (!button) return;
 
 
-    DOM.sortSelect?.addEventListener("change", event => {
+            setActiveFilter(
+                button.dataset.filter ||
+                "all"
+            );
 
-        currentSort = event.target.value || "default";
+        }
+    );
 
-        renderProducts();
 
-    });
+    DOM.resetFilters?.addEventListener(
+        "click",
+        resetProducts
+    );
+
+
+    DOM.viewAllBtn?.addEventListener(
+        "click",
+        () => {
+
+            resetProducts();
+
+
+            document
+                .querySelector("#produits")
+                ?.scrollIntoView({
+                    behavior: "smooth"
+                });
+
+        }
+    );
+
+
+    DOM.sortSelect?.addEventListener(
+        "change",
+        event => {
+
+            currentSort =
+                event.target.value ||
+                "default";
+
+
+            renderProducts();
+
+        }
+    );
 
 }
 
 
 function setActiveFilter(filter) {
 
-    currentFilter = filter;
+    currentFilter =
+        filter;
+
 
     document
         .querySelectorAll(".filter-btn")
         .forEach(btn => {
 
             btn.classList.toggle(
+
                 "active",
-                (btn.dataset.filter || "all") === filter
+
+                (
+                    btn.dataset.filter ||
+                    "all"
+                ) === filter
+
             );
 
         });
+
 
     renderProducts();
 
 }
 
 
-// Cartes "Catégories" (section catégories) + liens du footer
+/* =========================================================
+   18. RACCOURCIS CATÉGORIES
+========================================================= */
+
 function initCategoryShortcuts() {
 
-    DOM.categoryCards.forEach(card => {
+    DOM.categoryCards.forEach(
+        card => {
 
-        card.addEventListener("click", () => {
+            card.addEventListener(
+                "click",
+                () => {
 
-            const category = card.dataset.category;
-
-            if (!category) return;
-
-            setActiveFilter(category);
-
-            document.querySelector("#produits")?.scrollIntoView({ behavior: "smooth" });
-
-        });
-
-    });
+                    const category =
+                        card.dataset.category;
 
 
-    DOM.footerFilterLinks.forEach(link => {
+                    if (!category) return;
 
-        link.addEventListener("click", () => {
 
-            const category = link.dataset.footerFilter;
+                    setActiveFilter(
+                        category
+                    );
 
-            if (!category) return;
 
-            setActiveFilter(category);
-            // le lien pointe déjà vers #produits : le navigateur gère le scroll
+                    document
+                        .querySelector("#produits")
+                        ?.scrollIntoView({
+                            behavior:
+                                "smooth"
+                        });
 
-        });
+                }
+            );
 
-    });
+        }
+    );
+
+
+    DOM.footerFilterLinks.forEach(
+        link => {
+
+            link.addEventListener(
+                "click",
+                () => {
+
+                    const category =
+                        link.dataset
+                            .footerFilter;
+
+
+                    if (!category)
+                        return;
+
+
+                    setActiveFilter(
+                        category
+                    );
+
+                }
+            );
+
+        }
+    );
 
 }
 
 
 /* =========================================================
-   9. PRODUITS
+   19. FILTRAGE PRODUITS
 ========================================================= */
 
 function getFilteredProducts() {
 
-    const filtered = products.filter(product => {
+    const filtered =
+        products.filter(
+            product => {
 
-        const matchesFilter =
-            currentFilter === "all" ||
-            product.type === currentFilter;
+                const matchesFilter =
 
-        const searchableText = `
-            ${product.name}
-            ${product.category}
-            ${product.description}
-        `.toLowerCase();
+                    currentFilter === "all" ||
 
-        const matchesSearch =
-            !searchTerm ||
-            searchableText.includes(searchTerm);
-
-        return matchesFilter && matchesSearch;
-
-    });
+                    String(
+                        product.type
+                    ).toLowerCase() ===
+                    String(
+                        currentFilter
+                    ).toLowerCase();
 
 
-    const sorted = [...filtered];
+                const searchableText = `
 
-    if (currentSort === "price-asc") {
+                    ${product.name}
 
-        sorted.sort((a, b) => a.price - b.price);
+                    ${product.category}
 
-    } else if (currentSort === "price-desc") {
+                    ${product.description}
 
-        sorted.sort((a, b) => b.price - a.price);
+                    ${product.type}
 
-    } else if (currentSort === "name-asc") {
+                `.toLowerCase();
 
-        sorted.sort((a, b) => a.name.localeCompare(b.name, "fr"));
+
+                const matchesSearch =
+
+                    !searchTerm ||
+
+                    searchableText.includes(
+                        searchTerm
+                    );
+
+
+                return (
+                    matchesFilter &&
+                    matchesSearch
+                );
+
+            }
+        );
+
+
+    const sorted =
+        [...filtered];
+
+
+    if (
+        currentSort ===
+        "price-asc"
+    ) {
+
+        sorted.sort(
+            (a, b) =>
+                a.price - b.price
+        );
+
+    }
+
+
+    else if (
+        currentSort ===
+        "price-desc"
+    ) {
+
+        sorted.sort(
+            (a, b) =>
+                b.price - a.price
+        );
+
+    }
+
+
+    else if (
+        currentSort ===
+        "name-asc"
+    ) {
+
+        sorted.sort(
+            (a, b) =>
+                a.name.localeCompare(
+                    b.name,
+                    "fr"
+                )
+        );
 
     }
 
@@ -564,250 +1568,544 @@ function getFilteredProducts() {
 }
 
 
+/* =========================================================
+   20. RENDU PRODUITS
+========================================================= */
+
 function renderProducts() {
 
-    if (!DOM.productsGrid) return;
+    if (!DOM.productsGrid)
+        return;
 
-    const filteredProducts = getFilteredProducts();
+
+    const filteredProducts =
+        getFilteredProducts();
+
 
     if (DOM.productsCount) {
 
         DOM.productsCount.textContent =
+
             filteredProducts.length <= 1
+
                 ? `${filteredProducts.length} produit`
+
                 : `${filteredProducts.length} produits`;
 
     }
 
-    if (filteredProducts.length === 0) {
 
-        DOM.productsGrid.setAttribute("hidden", "");
+    if (
+        filteredProducts.length === 0
+    ) {
 
-        DOM.emptyProducts?.removeAttribute("hidden");
+        DOM.productsGrid.setAttribute(
+            "hidden",
+            ""
+        );
+
+
+        DOM.emptyProducts
+            ?.removeAttribute(
+                "hidden"
+            );
+
 
         return;
 
     }
 
-    DOM.productsGrid.removeAttribute("hidden");
 
-    DOM.emptyProducts?.setAttribute("hidden", "");
+    DOM.productsGrid
+        .removeAttribute(
+            "hidden"
+        );
 
-    DOM.productsGrid.innerHTML = filteredProducts
-        .map(product => createProductCard(product))
-        .join("");
+
+    DOM.emptyProducts
+        ?.setAttribute(
+            "hidden",
+            ""
+        );
+
+
+    DOM.productsGrid.innerHTML =
+
+        filteredProducts
+
+            .map(
+                product =>
+                    createProductCard(
+                        product
+                    )
+            )
+
+            .join("");
+
 
     attachProductEvents();
 
 }
 
 
+/* =========================================================
+   21. CARTE PRODUIT
+========================================================= */
+
 function createProductCard(product) {
 
-    const isFavorite = favorites.includes(product.id);
+    const isFavorite =
+        favorites.some(
+            id =>
+                String(id) ===
+                String(product.id)
+        );
 
-    const isOutOfStock = product.stock <= 0;
+
+    const isOutOfStock =
+        Number(product.stock) <= 0;
+
 
     const badgeClass =
-        product.badge?.toLowerCase().includes("nouveau")
+
+        product.badge
+            ?.toLowerCase()
+            .includes("nouveau")
+
             ? "new"
+
             : isOutOfStock
+
                 ? "out"
+
                 : "";
 
-    const displayBadge = isOutOfStock ? "Épuisé" : product.badge;
+
+    const displayBadge =
+
+        isOutOfStock
+
+            ? "Épuisé"
+
+            : product.badge;
 
 
-    const imageHTML = product.image
+    const imageUrl =
+    getSupabaseImageUrl(
+        product.image
+    );
 
+    const imageHTML =
+    imageUrl
         ? `
             <img
-                src="${escapeHTML(product.image)}"
+                src="${escapeHTML(imageUrl)}"
                 alt="${escapeHTML(product.name)}"
                 loading="lazy"
+                onerror="this.style.display='none';"
             >
         `
-
         : `
             <div class="product-placeholder">
-                ${product.emoji}
+                ${escapeHTML(
+                    product.emoji
+                )}
             </div>
         `;
 
+    const commentCount =
+        window.CommentsStore
+            ? window.CommentsStore.count(
+                product.id
+            )
+            : 0;
+
 
     return `
+
         <article
-            class="product-card${isOutOfStock ? " out-of-stock" : ""}"
-            data-product-id="${product.id}"
+
+            class="product-card${
+                isOutOfStock
+                    ? " out-of-stock"
+                    : ""
+            }"
+
+            data-product-id="${escapeHTML(
+                String(product.id)
+            )}"
+
         >
 
             <div class="product-image">
 
-                ${displayBadge ? `
-                    <span class="product-badge ${isOutOfStock ? "out" : badgeClass}">
-                        ${escapeHTML(displayBadge)}
-                    </span>
-                ` : ""}
+
+                ${
+                    displayBadge
+
+                        ? `
+
+                            <span
+                                class="product-badge ${
+                                    isOutOfStock
+                                        ? "out"
+                                        : badgeClass
+                                }"
+                            >
+
+                                ${escapeHTML(
+                                    displayBadge
+                                )}
+
+                            </span>
+
+                        `
+
+                        : ""
+                }
+
 
                 <button
-                    class="product-favorite ${isFavorite ? "active" : ""}"
+
+                    class="product-favorite ${
+                        isFavorite
+                            ? "active"
+                            : ""
+                    }"
+
                     data-action="favorite"
-                    data-id="${product.id}"
-                    aria-label="${isFavorite ? "Retirer des favoris" : "Ajouter aux favoris"}"
+
+                    data-id="${escapeHTML(
+                        String(product.id)
+                    )}"
+
+                    aria-label="${
+                        isFavorite
+                            ? "Retirer des favoris"
+                            : "Ajouter aux favoris"
+                    }"
+
                     type="button"
+
                 >
-                    <i class="${isFavorite ? "fa-solid" : "fa-regular"} fa-heart"></i>
+
+                    <i class="${
+                        isFavorite
+                            ? "fa-solid"
+                            : "fa-regular"
+                    } fa-heart"></i>
+
                 </button>
 
+
                 <button
+
                     class="product-quickview"
+
                     data-action="details"
-                    data-id="${product.id}"
+
+                    data-id="${escapeHTML(
+                        String(product.id)
+                    )}"
+
                     type="button"
+
                     aria-label="Voir la fiche détaillée"
-                    title="Voir la fiche détaillée (ou double-cliquez sur la photo)"
+
+                    title="Voir la fiche détaillée"
+
                 >
+
                     <i class="fa-solid fa-expand"></i>
+
                 </button>
+
 
                 ${imageHTML}
+
 
             </div>
 
 
             <div class="product-content">
 
+
                 <span class="product-category">
-                    ${escapeHTML(product.category)}
+
+                    ${escapeHTML(
+                        product.category
+                    )}
+
                 </span>
 
+
                 <a
-                    href="produit.html?id=${product.id}"
+
+                    href="produit.html?id=${encodeURIComponent(
+                        product.id
+                    )}"
+
                     class="product-name"
+
                 >
-                    ${escapeHTML(product.name)}
+
+                    ${escapeHTML(
+                        product.name
+                    )}
+
                 </a>
 
+
                 <p class="product-description">
-                    ${escapeHTML(product.description)}
+
+                    ${escapeHTML(
+                        product.description
+                    )}
+
                 </p>
 
+
                 <a
-                    href="produit.html?id=${product.id}#discussion"
+
+                    href="produit.html?id=${encodeURIComponent(
+                        product.id
+                    )}#discussion"
+
                     class="product-discussion-link"
+
                 >
+
                     <i class="fa-regular fa-comment"></i>
 
                     <span>
-                        ${window.CommentsStore ? window.CommentsStore.count(product.id) : 0} avis
+
+                        ${commentCount}
+                        avis
+
                     </span>
+
                 </a>
 
+
                 <div class="product-bottom">
+
 
                     <div>
 
                         <div class="product-price">
-                            ${formatPrice(product.price)}
+
+                            ${formatPrice(
+                                product.price
+                            )}
+
                         </div>
 
+
                         <span class="product-unit">
-                            ${escapeHTML(product.unit)}
+
+                            ${escapeHTML(
+                                product.unit
+                            )}
+
                         </span>
 
                     </div>
 
 
                     <button
+
                         class="add-cart-btn"
+
                         data-action="add"
-                        data-id="${product.id}"
+
+                        data-id="${escapeHTML(
+                            String(product.id)
+                        )}"
+
                         type="button"
-                        ${isOutOfStock ? "disabled" : ""}
+
+                        ${
+                            isOutOfStock
+                                ? "disabled"
+                                : ""
+                        }
+
                         aria-label="Ajouter au panier"
+
                     >
+
                         <i class="fa-solid fa-cart-plus"></i>
+
                     </button>
+
 
                 </div>
 
+
             </div>
 
+
         </article>
+
     `;
 
 }
 
 
+/* =========================================================
+   22. ÉVÉNEMENTS PRODUITS
+========================================================= */
+
 function attachProductEvents() {
 
-    document
-        .querySelectorAll("[data-action='add']")
-        .forEach(button => {
-
-            button.addEventListener("click", () => {
-
-                const id = Number(button.dataset.id);
-
-                addToCart(id);
-
-            });
-
-        });
-
 
     document
-        .querySelectorAll("[data-action='favorite']")
-        .forEach(button => {
+        .querySelectorAll(
+            "[data-action='add']"
+        )
+        .forEach(
+            button => {
 
-            button.addEventListener("click", () => {
+                button.addEventListener(
+                    "click",
+                    () => {
 
-                const id = Number(button.dataset.id);
+                        const id =
+                            getProductId(
+                                button.dataset.id
+                            );
 
-                toggleFavorite(id);
 
-            });
+                        addToCart(id);
 
-        });
+                    }
+                );
+
+            }
+        );
 
 
     document
-        .querySelectorAll("[data-action='details']")
-        .forEach(button => {
+        .querySelectorAll(
+            "[data-action='favorite']"
+        )
+        .forEach(
+            button => {
 
-            button.addEventListener("click", () => {
+                button.addEventListener(
+                    "click",
+                    () => {
 
-                goToProductDetail(button.dataset.id);
+                        const id =
+                            getProductId(
+                                button.dataset.id
+                            );
 
-            });
 
-        });
+                        toggleFavorite(id);
+
+                    }
+                );
+
+            }
+        );
 
 
-    // Double-clic sur la photo → fiche détaillée du produit
     document
-        .querySelectorAll(".product-image")
-        .forEach(imageWrap => {
+        .querySelectorAll(
+            "[data-action='details']"
+        )
+        .forEach(
+            button => {
 
-            imageWrap.addEventListener("dblclick", () => {
+                button.addEventListener(
+                    "click",
+                    () => {
 
-                const id = imageWrap.closest(".product-card")?.dataset.productId;
+                        goToProductDetail(
+                            button.dataset.id
+                        );
 
-                if (id) goToProductDetail(id);
+                    }
+                );
 
-            });
+            }
+        );
 
-        });
+
+    document
+        .querySelectorAll(
+            ".product-image"
+        )
+        .forEach(
+            imageWrap => {
+
+                imageWrap.addEventListener(
+                    "dblclick",
+                    () => {
+
+                        const id =
+                            imageWrap
+                                .closest(
+                                    ".product-card"
+                                )
+                                ?.dataset
+                                .productId;
+
+
+                        if (id) {
+
+                            goToProductDetail(
+                                id
+                            );
+
+                        }
+
+                    }
+                );
+
+            }
+        );
 
 }
 
+
+/* =========================================================
+   23. ID PRODUIT
+========================================================= */
+
+function getProductId(value) {
+
+    if (
+        typeof value === "string" &&
+        /^\d+$/.test(value)
+    ) {
+
+        return Number(value);
+
+    }
+
+
+    return value;
+
+}
+
+
+/* =========================================================
+   24. PAGE DÉTAIL PRODUIT
+========================================================= */
 
 function goToProductDetail(id) {
 
-    window.location.href = `produit.html?id=${id}`;
+    window.location.href =
+        `produit.html?id=${encodeURIComponent(id)}`;
 
 }
 
+
+/* =========================================================
+   25. RESET
+========================================================= */
 
 function resetProducts() {
 
@@ -817,54 +2115,109 @@ function resetProducts() {
 
     currentSort = "default";
 
+
     if (DOM.searchInput) {
 
         DOM.searchInput.value = "";
 
     }
 
+
     if (DOM.sortSelect) {
 
-        DOM.sortSelect.value = "default";
+        DOM.sortSelect.value =
+            "default";
 
     }
 
+
     document
-        .querySelectorAll(".filter-btn")
-        .forEach(btn => {
+        .querySelectorAll(
+            ".filter-btn"
+        )
+        .forEach(
+            btn => {
 
-            btn.classList.toggle(
-                "active",
-                (btn.dataset.filter || "all") === "all"
-            );
+                btn.classList.toggle(
 
-        });
+                    "active",
+
+                    (
+                        btn.dataset.filter ||
+                        "all"
+                    ) === "all"
+
+                );
+
+            }
+        );
+
 
     renderProducts();
 
 }
 
 
+/* =========================================================
+   26. FAVORIS
+========================================================= */
+
 function toggleFavorite(productId) {
 
-    const product = products.find(
-        item => item.id === productId
-    );
+    const product =
+        products.find(
+            item =>
+                String(item.id) ===
+                String(productId)
+        );
 
-    if (!product) return;
+
+    if (!product) {
+
+        showToast(
+            "Produit introuvable.",
+            "error"
+        );
+
+        return;
+
+    }
 
 
-    if (favorites.includes(productId)) {
+    const index =
+        favorites.findIndex(
+            id =>
+                String(id) ===
+                String(productId)
+        );
 
-        favorites = favorites.filter(id => id !== productId);
 
-        showToast(`${product.name} retiré des favoris.`, "success");
+    if (index !== -1) {
 
-    } else {
+        favorites.splice(
+            index,
+            1
+        );
 
-        favorites.push(productId);
 
-        showToast(`${product.name} ajouté aux favoris.`, "success");
+        showToast(
+            `${product.name} retiré des favoris.`,
+            "success"
+        );
+
+    }
+
+    else {
+
+        favorites.push(
+            productId
+        );
+
+
+        showToast(
+            `${product.name} ajouté aux favoris.`,
+            "success"
+        );
 
     }
 
@@ -877,145 +2230,281 @@ function toggleFavorite(productId) {
 
 
 /* =========================================================
-   10. PANIER
+   27. PANIER
 ========================================================= */
 
 function initCart() {
 
-    DOM.cartBtn?.addEventListener("click", openCart);
-
-    DOM.closeCart?.addEventListener("click", closeCart);
-
-    DOM.cartOverlay?.addEventListener("click", closeCart);
-
-    DOM.continueShopping?.addEventListener("click", () => {
-
-        closeCart();
-
-        document.querySelector("#produits")?.scrollIntoView({ behavior: "smooth" });
-
-    });
+    DOM.cartBtn?.addEventListener(
+        "click",
+        openCart
+    );
 
 
-    document.addEventListener("keydown", event => {
+    DOM.closeCart?.addEventListener(
+        "click",
+        closeCart
+    );
 
-        if (event.key === "Escape") {
+
+    DOM.cartOverlay?.addEventListener(
+        "click",
+        closeCart
+    );
+
+
+    DOM.continueShopping?.addEventListener(
+        "click",
+        () => {
 
             closeCart();
-            closeCheckoutModal();
-            closeSuccessModal();
-            closeSearchPanel();
+
+
+            document
+                .querySelector("#produits")
+                ?.scrollIntoView({
+                    behavior:
+                        "smooth"
+                });
 
         }
-
-    });
-
-
-    DOM.cartItems?.addEventListener("click", event => {
-
-        const button = event.target.closest("[data-cart-action]");
-
-        if (!button) return;
-
-        const id = Number(button.dataset.id);
-
-        const action = button.dataset.cartAction;
+    );
 
 
-        if (action === "increase") {
+    DOM.cartItems?.addEventListener(
+        "click",
+        event => {
 
-            changeQuantity(id, 1);
+            const button =
+                event.target.closest(
+                    "[data-cart-action]"
+                );
+
+
+            if (!button) return;
+
+
+            const id =
+                getProductId(
+                    button.dataset.id
+                );
+
+
+            const action =
+                button.dataset.cartAction;
+
+
+            if (
+                action ===
+                "increase"
+            ) {
+
+                changeQuantity(
+                    id,
+                    1
+                );
+
+            }
+
+
+            if (
+                action ===
+                "decrease"
+            ) {
+
+                changeQuantity(
+                    id,
+                    -1
+                );
+
+            }
+
+
+            if (
+                action ===
+                "remove"
+            ) {
+
+                removeFromCart(id);
+
+            }
 
         }
+    );
 
 
-        if (action === "decrease") {
+    document.addEventListener(
+        "keydown",
+        event => {
 
-            changeQuantity(id, -1);
+            if (
+                event.key ===
+                "Escape"
+            ) {
+
+                closeCart();
+
+                closeCheckoutModal();
+
+                closeSuccessModal();
+
+                closeSearchPanel();
+
+            }
 
         }
-
-
-        if (action === "remove") {
-
-            removeFromCart(id);
-
-        }
-
-    });
+    );
 
 }
 
+
+/* =========================================================
+   28. OUVRIR PANIER
+========================================================= */
 
 function openCart() {
 
-    DOM.cartSidebar?.classList.add("open");
+    DOM.cartSidebar
+        ?.classList
+        .add("open");
 
-    DOM.cartSidebar?.setAttribute("aria-hidden", "false");
 
-    DOM.cartOverlay?.classList.add("open");
+    DOM.cartSidebar
+        ?.setAttribute(
+            "aria-hidden",
+            "false"
+        );
 
-    DOM.body.classList.add("no-scroll");
+
+    DOM.cartOverlay
+        ?.classList
+        .add("open");
+
+
+    DOM.body
+        .classList
+        .add("no-scroll");
 
 }
 
+
+/* =========================================================
+   29. FERMER PANIER
+========================================================= */
 
 function closeCart() {
 
-    DOM.cartSidebar?.classList.remove("open");
+    DOM.cartSidebar
+        ?.classList
+        .remove("open");
 
-    DOM.cartSidebar?.setAttribute("aria-hidden", "true");
 
-    DOM.cartOverlay?.classList.remove("open");
+    DOM.cartSidebar
+        ?.setAttribute(
+            "aria-hidden",
+            "true"
+        );
 
-    DOM.body.classList.remove("no-scroll");
+
+    DOM.cartOverlay
+        ?.classList
+        .remove("open");
+
+
+    DOM.body
+        .classList
+        .remove("no-scroll");
 
 }
 
 
-function addToCart(productId, quantity = 1) {
+/* =========================================================
+   30. AJOUT PANIER
+========================================================= */
 
-    const product = products.find(
-        item => item.id === productId
-    );
+function addToCart(
+    productId,
+    quantity = 1
+) {
 
-    if (!product) return;
+    const product =
+        products.find(
+            item =>
+                String(item.id) ===
+                String(productId)
+        );
 
 
-    if (product.stock <= 0) {
+    if (!product) {
 
-        showToast("Ce produit est actuellement indisponible.", "error");
+        showToast(
+            "Produit introuvable.",
+            "error"
+        );
 
         return;
 
     }
 
 
-    const existing = cart.find(
-        item => item.id === productId
-    );
+    if (
+        Number(product.stock) <= 0
+    ) {
+
+        showToast(
+            "Ce produit est actuellement indisponible.",
+            "error"
+        );
+
+        return;
+
+    }
+
+
+    const existing =
+        cart.find(
+            item =>
+                String(item.id) ===
+                String(productId)
+        );
 
 
     if (existing) {
 
-        const newQuantity = existing.quantity + quantity;
+        const newQuantity =
+            existing.quantity +
+            quantity;
 
 
-        if (newQuantity > product.stock) {
+        if (
+            newQuantity >
+            Number(product.stock)
+        ) {
 
-            showToast(`Stock disponible : ${product.stock}`, "error");
+            showToast(
+                `Stock disponible : ${product.stock}`,
+                "error"
+            );
 
             return;
 
         }
 
-        existing.quantity = newQuantity;
 
-    } else {
+        existing.quantity =
+            newQuantity;
+
+    }
+
+    else {
 
         cart.push({
+
             id: productId,
-            quantity: quantity
+
+            quantity:
+                quantity
+
         });
 
     }
@@ -1025,49 +2514,82 @@ function addToCart(productId, quantity = 1) {
 
     updateCart();
 
-    showToast(`${product.name} ajouté au panier.`, "success");
+
+    showToast(
+        `${product.name} ajouté au panier.`,
+        "success"
+    );
 
 }
 
 
-function changeQuantity(productId, amount) {
+/* =========================================================
+   31. QUANTITÉ
+========================================================= */
 
-    const item = cart.find(
-        cartItem => cartItem.id === productId
-    );
+function changeQuantity(
+    productId,
+    amount
+) {
+
+    const item =
+        cart.find(
+            cartItem =>
+                String(cartItem.id) ===
+                String(productId)
+        );
+
 
     if (!item) return;
 
 
-    const product = products.find(
-        productItem => productItem.id === productId
-    );
+    const product =
+        products.find(
+            productItem =>
+                String(productItem.id) ===
+                String(productId)
+        );
+
 
     if (!product) return;
 
 
-    const newQuantity = item.quantity + amount;
+    const newQuantity =
+        item.quantity +
+        amount;
 
 
-    if (newQuantity <= 0) {
+    if (
+        newQuantity <= 0
+    ) {
 
-        removeFromCart(productId);
-
-        return;
-
-    }
-
-
-    if (newQuantity > product.stock) {
-
-        showToast(`Stock maximum : ${product.stock}`, "error");
+        removeFromCart(
+            productId
+        );
 
         return;
 
     }
 
 
-    item.quantity = newQuantity;
+    if (
+        newQuantity >
+        Number(product.stock)
+    ) {
+
+        showToast(
+            `Stock maximum : ${product.stock}`,
+            "error"
+        );
+
+        return;
+
+    }
+
+
+    item.quantity =
+        newQuantity;
+
 
     saveCart();
 
@@ -1076,16 +2598,28 @@ function changeQuantity(productId, amount) {
 }
 
 
-function removeFromCart(productId) {
+/* =========================================================
+   32. SUPPRIMER DU PANIER
+========================================================= */
 
-    const product = products.find(
-        item => item.id === productId
-    );
+function removeFromCart(
+    productId
+) {
+
+    const product =
+        products.find(
+            item =>
+                String(item.id) ===
+                String(productId)
+        );
 
 
-    cart = cart.filter(
-        item => item.id !== productId
-    );
+    cart =
+        cart.filter(
+            item =>
+                String(item.id) !==
+                String(productId)
+        );
 
 
     saveCart();
@@ -1095,12 +2629,19 @@ function removeFromCart(productId) {
 
     if (product) {
 
-        showToast(`${product.name} retiré du panier.`, "success");
+        showToast(
+            `${product.name} retiré du panier.`,
+            "success"
+        );
 
     }
 
 }
 
+
+/* =========================================================
+   33. VIDER PANIER
+========================================================= */
 
 function clearCart() {
 
@@ -1114,94 +2655,166 @@ function clearCart() {
 
 
 /* =========================================================
-   11. CALCUL PANIER
+   34. PRODUITS DU PANIER
 ========================================================= */
 
 function getCartItems() {
 
     return cart
+
         .map(cartItem => {
 
-            const product = products.find(
-                item => item.id === cartItem.id
-            );
+            const product =
+                products.find(
+                    item =>
+                        String(item.id) ===
+                        String(cartItem.id)
+                );
 
-            if (!product) return null;
+
+            if (!product)
+                return null;
+
 
             return {
+
                 ...product,
-                quantity: cartItem.quantity
+
+                quantity:
+                    cartItem.quantity
+
             };
 
         })
+
         .filter(Boolean);
 
 }
 
 
+/* =========================================================
+   35. SOUS-TOTAL
+========================================================= */
+
 function getCartSubtotal() {
 
-    return getCartItems().reduce(
-        (total, item) => total + item.price * item.quantity,
-        0
-    );
+    return getCartItems()
+        .reduce(
 
-}
+            (
+                total,
+                item
+            ) =>
 
+                total +
+                (
+                    Number(item.price) *
+                    Number(item.quantity)
+                ),
 
-function getCartQuantity() {
+            0
 
-    return cart.reduce(
-        (total, item) => total + item.quantity,
-        0
-    );
-
-}
-
-
-function getDeliveryFee() {
-
-    return getCartQuantity() > 0
-        ? CONFIG.deliveryFee
-        : 0;
-
-}
-
-
-function getCartTotal() {
-
-    return getCartSubtotal() + getDeliveryFee();
+        );
 
 }
 
 
 /* =========================================================
-   12. RENDU PANIER
+   36. QUANTITÉ TOTALE
+========================================================= */
+
+function getCartQuantity() {
+
+    return cart.reduce(
+
+        (
+            total,
+            item
+        ) =>
+
+            total +
+            Number(item.quantity || 0),
+
+        0
+
+    );
+
+}
+
+
+/* =========================================================
+   37. LIVRAISON
+========================================================= */
+
+function getDeliveryFee() {
+
+    return getCartQuantity() > 0
+
+        ? CONFIG.deliveryFee
+
+        : 0;
+
+}
+
+
+/* =========================================================
+   38. TOTAL
+========================================================= */
+
+function getCartTotal() {
+
+    return (
+
+        getCartSubtotal() +
+
+        getDeliveryFee()
+
+    );
+
+}
+
+
+/* =========================================================
+   39. MISE À JOUR PANIER
 ========================================================= */
 
 function updateCart() {
 
-    const items = getCartItems();
+    const items =
+        getCartItems();
 
-    const quantity = getCartQuantity();
 
-    const subtotal = getCartSubtotal();
+    const quantity =
+        getCartQuantity();
 
-    const delivery = getDeliveryFee();
 
-    const total = subtotal + delivery;
+    const subtotal =
+        getCartSubtotal();
+
+
+    const delivery =
+        getDeliveryFee();
+
+
+    const total =
+        subtotal +
+        delivery;
 
 
     if (DOM.cartCount) {
 
-        DOM.cartCount.textContent = quantity;
+        DOM.cartCount.textContent =
+            quantity;
 
     }
 
 
     if (DOM.cartSubtotal) {
 
-        DOM.cartSubtotal.textContent = formatPrice(subtotal);
+        DOM.cartSubtotal.textContent =
+            formatPrice(
+                subtotal
+            );
 
     }
 
@@ -1209,92 +2822,179 @@ function updateCart() {
     if (DOM.cartDelivery) {
 
         DOM.cartDelivery.textContent =
-            quantity > 0 ? formatPrice(delivery) : "À confirmer";
+
+            quantity > 0
+
+                ? formatPrice(
+                    delivery
+                )
+
+                : "À confirmer";
 
     }
 
 
     if (DOM.cartTotal) {
 
-        DOM.cartTotal.textContent = formatPrice(total);
+        DOM.cartTotal.textContent =
+            formatPrice(
+                total
+            );
 
     }
 
 
-    if (!DOM.cartItems) return;
+    if (!DOM.cartItems)
+        return;
 
 
-    if (items.length === 0) {
+    if (
+        items.length === 0
+    ) {
 
-        DOM.cartItems.innerHTML = "";
+        DOM.cartItems.innerHTML =
+            "";
 
-        DOM.emptyCart?.removeAttribute("hidden");
 
-        DOM.cartFooter?.setAttribute("hidden", "");
+        DOM.emptyCart
+            ?.removeAttribute(
+                "hidden"
+            );
+
+
+        DOM.cartFooter
+            ?.setAttribute(
+                "hidden",
+                ""
+            );
+
 
         return;
 
     }
 
 
-    DOM.emptyCart?.setAttribute("hidden", "");
+    DOM.emptyCart
+        ?.setAttribute(
+            "hidden",
+            ""
+        );
 
-    DOM.cartFooter?.removeAttribute("hidden");
+
+    DOM.cartFooter
+        ?.removeAttribute(
+            "hidden"
+        );
 
 
-    DOM.cartItems.innerHTML = items
-        .map(item => createCartItem(item))
-        .join("");
+    DOM.cartItems.innerHTML =
+
+        items
+
+            .map(
+                item =>
+                    createCartItem(
+                        item
+                    )
+            )
+
+            .join("");
 
 }
 
 
+/* =========================================================
+   40. ITEM PANIER
+========================================================= */
+function getSupabaseImageUrl(image) {
+    if (!image) return "";
+
+    // Déjà une URL complète Supabase
+    if (
+        image.startsWith("http://") ||
+        image.startsWith("https://")
+    ) {
+        return image;
+    }
+
+    // Nettoyage du chemin
+    let path = String(image)
+        .replace(/^\/+/, "")
+        .replace(/^images\//, "");
+
+    // Bucket Supabase : images
+    const { data } = supabase.storage
+        .from("images")
+        .getPublicUrl(path);
+
+    return data?.publicUrl || "";
+}
+
 function createCartItem(item) {
 
-    const imageHTML = item.image
+    const imageUrl =
+        getSupabaseImageUrl(
+            item.image
+        );
 
-        ? `
-            <img
-                src="${escapeHTML(item.image)}"
-                alt="${escapeHTML(item.name)}"
-            >
-        `
-
-        : `
-            <span class="cart-item-emoji">
-                ${item.emoji}
-            </span>
-        `;
-
+    const imageHTML =
+        imageUrl
+            ? `
+                <img
+                    src="${escapeHTML(imageUrl)}"
+                    alt="${escapeHTML(item.name)}"
+                    loading="lazy"
+                    onerror="
+                        this.style.display='none';
+                        this.parentElement
+                            .classList.add('image-error');
+                    "
+                >
+            `
+            : `
+                <span class="cart-item-emoji">
+                    ${escapeHTML(
+                        item.emoji || "🐔"
+                    )}
+                </span>
+            `;
 
     return `
         <div
             class="cart-item"
-            data-id="${item.id}"
+            data-id="${escapeHTML(
+                String(item.id)
+            )}"
         >
 
             <div class="cart-item-image">
-                ${imageHTML}
-            </div>
 
+                ${imageHTML}
+
+            </div>
 
             <div>
 
                 <div class="cart-item-name">
-                    ${escapeHTML(item.name)}
+                    ${escapeHTML(
+                        item.name
+                    )}
                 </div>
 
                 <div class="cart-item-price">
-                    ${formatPrice(item.price)}
+                    ${formatPrice(
+                        item.price
+                    )}
                 </div>
-
 
                 <div class="quantity-controls">
 
                     <button
                         type="button"
                         data-cart-action="decrease"
-                        data-id="${item.id}"
+                        data-id="${escapeHTML(
+                            String(item.id)
+                        )}"
                         aria-label="Diminuer la quantité"
                     >
                         <i class="fa-solid fa-minus"></i>
@@ -1307,7 +3007,9 @@ function createCartItem(item) {
                     <button
                         type="button"
                         data-cart-action="increase"
-                        data-id="${item.id}"
+                        data-id="${escapeHTML(
+                            String(item.id)
+                        )}"
                         aria-label="Augmenter la quantité"
                     >
                         <i class="fa-solid fa-plus"></i>
@@ -1317,12 +3019,13 @@ function createCartItem(item) {
 
             </div>
 
-
             <button
                 class="cart-item-remove"
                 type="button"
                 data-cart-action="remove"
-                data-id="${item.id}"
+                data-id="${escapeHTML(
+                    String(item.id)
+                )}"
                 aria-label="Supprimer du panier"
             >
                 <i class="fa-solid fa-trash"></i>
@@ -1330,68 +3033,115 @@ function createCartItem(item) {
 
         </div>
     `;
+}
+
+
+/* =========================================================
+   41. CHECKOUT
+========================================================= */
+
+function initCheckout() {
+
+    DOM.checkoutBtn?.addEventListener(
+        "click",
+        openCheckout
+    );
+
+
+    DOM.closeCheckout?.addEventListener(
+        "click",
+        closeCheckoutModal
+    );
+
+
+    DOM.checkoutModal?.addEventListener(
+        "click",
+        event => {
+
+            if (
+                event.target ===
+                DOM.checkoutModal
+            ) {
+
+                closeCheckoutModal();
+
+            }
+
+        }
+    );
+
+
+    DOM.checkoutForm?.addEventListener(
+        "submit",
+        handleCheckout
+    );
+
+
+    DOM.closeSuccess?.addEventListener(
+        "click",
+        closeSuccessModal
+    );
+
+
+    DOM.successModal?.addEventListener(
+        "click",
+        event => {
+
+            if (
+                event.target ===
+                DOM.successModal
+            ) {
+
+                closeSuccessModal();
+
+            }
+
+        }
+    );
+
+
+    DOM.successContinue?.addEventListener(
+        "click",
+        () => {
+
+            closeSuccessModal();
+
+
+            window.scrollTo({
+
+                top: 0,
+
+                behavior:
+                    "smooth"
+
+            });
+
+        }
+    );
+
+
+    DOM.whatsappBtn?.addEventListener(
+        "click",
+        sendOrderToWhatsApp
+    );
 
 }
 
 
 /* =========================================================
-   13. CHECKOUT
+   42. OUVRIR CHECKOUT
 ========================================================= */
-
-function initCheckout() {
-
-    DOM.checkoutBtn?.addEventListener("click", openCheckout);
-
-    DOM.closeCheckout?.addEventListener("click", closeCheckoutModal);
-
-
-    DOM.checkoutModal?.addEventListener("click", event => {
-
-        if (event.target === DOM.checkoutModal) {
-
-            closeCheckoutModal();
-
-        }
-
-    });
-
-
-    DOM.checkoutForm?.addEventListener("submit", handleCheckout);
-
-
-    DOM.closeSuccess?.addEventListener("click", closeSuccessModal);
-
-
-    DOM.successModal?.addEventListener("click", event => {
-
-        if (event.target === DOM.successModal) {
-
-            closeSuccessModal();
-
-        }
-
-    });
-
-
-    DOM.successContinue?.addEventListener("click", () => {
-
-        closeSuccessModal();
-
-        window.scrollTo({ top: 0, behavior: "smooth" });
-
-    });
-
-
-    DOM.whatsappBtn?.addEventListener("click", sendOrderToWhatsApp);
-
-}
-
 
 function openCheckout() {
 
-    if (cart.length === 0) {
+    if (
+        cart.length === 0
+    ) {
 
-        showToast("Votre panier est vide.", "error");
+        showToast(
+            "Votre panier est vide.",
+            "error"
+        );
 
         return;
 
@@ -1402,58 +3152,114 @@ function openCheckout() {
 
     renderCheckoutSummary();
 
-    DOM.checkoutModal?.classList.add("open");
 
-    DOM.body.classList.add("no-scroll");
+    DOM.checkoutModal
+        ?.classList
+        .add("open");
+
+
+    DOM.body
+        .classList
+        .add("no-scroll");
 
 }
 
+
+/* =========================================================
+   43. FERMER CHECKOUT
+========================================================= */
 
 function closeCheckoutModal() {
 
-    DOM.checkoutModal?.classList.remove("open");
+    DOM.checkoutModal
+        ?.classList
+        .remove("open");
 
-    DOM.body.classList.remove("no-scroll");
+
+    DOM.body
+        .classList
+        .remove("no-scroll");
 
 }
 
 
+/* =========================================================
+   44. RÉSUMÉ CHECKOUT
+========================================================= */
+
 function renderCheckoutSummary() {
 
-    const items = getCartItems();
-
-    const delivery = getDeliveryFee();
-
-    const total = getCartTotal();
+    const items =
+        getCartItems();
 
 
-    if (DOM.checkoutSummaryItems) {
+    const delivery =
+        getDeliveryFee();
+
+
+    const total =
+        getCartTotal();
+
+
+    if (
+        DOM.checkoutSummaryItems
+    ) {
 
         DOM.checkoutSummaryItems.innerHTML = `
 
-            ${items.map(item => `
-                <div class="checkout-summary-item">
+            ${items
 
-                    <span>
-                        ${escapeHTML(item.name)} × ${item.quantity}
-                    </span>
+                .map(
+                    item => `
 
-                    <strong>
-                        ${formatPrice(item.price * item.quantity)}
-                    </strong>
+                        <div
+                            class="checkout-summary-item"
+                        >
 
-                </div>
-            `).join("")}
+                            <span>
+
+                                ${escapeHTML(
+                                    item.name
+                                )}
+
+                                ×
+                                ${item.quantity}
+
+                            </span>
 
 
-            <div class="checkout-summary-item">
+                            <strong>
+
+                                ${formatPrice(
+                                    item.price *
+                                    item.quantity
+                                )}
+
+                            </strong>
+
+                        </div>
+
+                    `
+                )
+
+                .join("")}
+
+
+            <div
+                class="checkout-summary-item"
+            >
 
                 <span>
                     Livraison
                 </span>
 
+
                 <strong>
-                    ${formatPrice(delivery)}
+
+                    ${formatPrice(
+                        delivery
+                    )}
+
                 </strong>
 
             </div>
@@ -1463,23 +3269,38 @@ function renderCheckoutSummary() {
     }
 
 
-    if (DOM.checkoutTotal) {
+    if (
+        DOM.checkoutTotal
+    ) {
 
-        DOM.checkoutTotal.textContent = formatPrice(total);
+        DOM.checkoutTotal.textContent =
+            formatPrice(
+                total
+            );
 
     }
 
 }
 
 
+/* =========================================================
+   45. CHECKOUT
+========================================================= */
+
 function handleCheckout(event) {
 
     event.preventDefault();
 
 
-    if (cart.length === 0) {
+    if (
+        cart.length === 0
+    ) {
 
-        showToast("Votre panier est vide.", "error");
+        showToast(
+            "Votre panier est vide.",
+            "error"
+        );
+
 
         closeCheckoutModal();
 
@@ -1488,29 +3309,69 @@ function handleCheckout(event) {
     }
 
 
-    const formData = new FormData(DOM.checkoutForm);
+    const formData =
+        new FormData(
+            DOM.checkoutForm
+        );
 
 
     const customer = {
 
-        name: String(formData.get("customerName") || "").trim(),
+        name:
+            String(
+                formData.get(
+                    "customerName"
+                ) || ""
+            ).trim(),
 
-        phone: String(formData.get("customerPhone") || "").trim(),
+        phone:
+            String(
+                formData.get(
+                    "customerPhone"
+                ) || ""
+            ).trim(),
 
-        address: String(formData.get("customerAddress") || "").trim(),
+        address:
+            String(
+                formData.get(
+                    "customerAddress"
+                ) || ""
+            ).trim(),
 
-        city: String(formData.get("customerCity") || "").trim(),
+        city:
+            String(
+                formData.get(
+                    "customerCity"
+                ) || ""
+            ).trim(),
 
-        email: String(formData.get("customerEmail") || "").trim(),
+        email:
+            String(
+                formData.get(
+                    "customerEmail"
+                ) || ""
+            ).trim(),
 
-        note: String(formData.get("customerNote") || "").trim()
+        note:
+            String(
+                formData.get(
+                    "customerNote"
+                ) || ""
+            ).trim()
 
     };
 
 
-    if (!customer.name || !customer.phone || !customer.address) {
+    if (
+        !customer.name ||
+        !customer.phone ||
+        !customer.address
+    ) {
 
-        showToast("Veuillez remplir les champs obligatoires.", "error");
+        showToast(
+            "Veuillez remplir les champs obligatoires.",
+            "error"
+        );
 
         return;
 
@@ -1519,19 +3380,26 @@ function handleCheckout(event) {
 
     const order = {
 
-        id: generateOrderNumber(),
+        id:
+            generateOrderNumber(),
 
-        date: new Date().toISOString(),
+        date:
+            new Date()
+                .toISOString(),
 
         customer,
 
-        items: getCartItems(),
+        items:
+            getCartItems(),
 
-        subtotal: getCartSubtotal(),
+        subtotal:
+            getCartSubtotal(),
 
-        delivery: getDeliveryFee(),
+        delivery:
+            getDeliveryFee(),
 
-        total: getCartTotal()
+        total:
+            getCartTotal()
 
     };
 
@@ -1539,43 +3407,70 @@ function handleCheckout(event) {
     saveOrder(order);
 
 
+    currentOrder =
+        order;
+
+
+    window.currentOrder =
+        order;
+
+
     if (DOM.orderNumber) {
 
-        DOM.orderNumber.textContent = order.id;
+        DOM.orderNumber.textContent =
+            order.id;
 
     }
 
 
-    DOM.checkoutForm?.reset();
+    DOM.checkoutForm
+        ?.reset();
+
 
     closeCheckoutModal();
 
     clearCart();
 
-    DOM.successModal?.classList.add("open");
 
-    DOM.body.classList.add("no-scroll");
+    DOM.successModal
+        ?.classList
+        .add("open");
 
-    window.currentOrder = order;
 
-    showToast("Commande enregistrée avec succès.", "success");
+    DOM.body
+        .classList
+        .add("no-scroll");
+
+
+    showToast(
+        "Commande enregistrée avec succès.",
+        "success"
+    );
 
 }
 
 
 /* =========================================================
-   14. COMMANDES LOCALES
+   46. COMMANDES LOCALES
 ========================================================= */
 
 function saveOrder(order) {
 
     let orders = [];
 
+
     try {
 
-        const saved = localStorage.getItem(CONFIG.storage.orders);
+        const saved =
+            localStorage.getItem(
+                CONFIG.storage.orders
+            );
 
-        orders = saved ? JSON.parse(saved) : [];
+
+        orders =
+            saved
+                ? JSON.parse(saved)
+                : [];
 
     } catch {
 
@@ -1584,41 +3479,59 @@ function saveOrder(order) {
     }
 
 
-    orders.push(order);
+    orders.push(
+        order
+    );
 
 
     localStorage.setItem(
+
         CONFIG.storage.orders,
-        JSON.stringify(orders)
+
+        JSON.stringify(
+            orders
+        )
+
     );
 
 }
 
 
 /* =========================================================
-   15. MODAL SUCCÈS
+   47. MODAL SUCCÈS
 ========================================================= */
 
 function closeSuccessModal() {
 
-    DOM.successModal?.classList.remove("open");
+    DOM.successModal
+        ?.classList
+        .remove("open");
 
-    DOM.body.classList.remove("no-scroll");
+
+    DOM.body
+        .classList
+        .remove("no-scroll");
 
 }
 
 
 /* =========================================================
-   16. WHATSAPP
+   48. WHATSAPP
 ========================================================= */
 
 function sendOrderToWhatsApp() {
 
-    const order = window.currentOrder;
+    const order =
+        currentOrder ||
+        window.currentOrder;
+
 
     if (!order) {
 
-        showToast("Commande introuvable.", "error");
+        showToast(
+            "Commande introuvable.",
+            "error"
+        );
 
         return;
 
@@ -1627,161 +3540,322 @@ function sendOrderToWhatsApp() {
 
     let message = "";
 
-    message += "🐔 *NOUVELLE COMMANDE ADEFARM TOR*";
-    message += "\n\n";
 
-    message += `📋 Commande : ${order.id}`;
-    message += "\n";
+    message +=
+        "🐔 *NOUVELLE COMMANDE ADEFARM TOR*";
 
-    message += `👤 Client : ${order.customer.name}`;
-    message += "\n";
 
-    message += `📞 Téléphone : ${order.customer.phone}`;
-    message += "\n";
+    message +=
+        "\n\n";
 
-    message += `📍 Adresse : ${order.customer.address}`;
-    message += "\n";
 
-    if (order.customer.city) {
+    message +=
+        `📋 Commande : ${order.id}`;
 
-        message += `🏙️ Ville : ${order.customer.city}`;
-        message += "\n";
+
+    message +=
+        "\n";
+
+
+    message +=
+        `👤 Client : ${order.customer.name}`;
+
+
+    message +=
+        "\n";
+
+
+    message +=
+        `📞 Téléphone : ${order.customer.phone}`;
+
+
+    message +=
+        "\n";
+
+
+    message +=
+        `📍 Adresse : ${order.customer.address}`;
+
+
+    message +=
+        "\n";
+
+
+    if (
+        order.customer.city
+    ) {
+
+        message +=
+            `🏙️ Ville : ${order.customer.city}`;
+
+        message +=
+            "\n";
 
     }
 
 
-    message += "\n🛒 *PRODUITS*";
-    message += "\n";
+    message +=
+        "\n🛒 *PRODUITS*";
 
 
-    order.items.forEach(item => {
-
-        message += `• ${item.name} × ${item.quantity} = ${formatPrice(item.price * item.quantity)}`;
-
-        message += "\n";
-
-    });
+    message +=
+        "\n";
 
 
-    message += "\n";
+    order.items.forEach(
+        item => {
 
-    message += `💰 Sous-total : ${formatPrice(order.subtotal)}`;
-    message += "\n";
+            message +=
 
-    message += `🚚 Livraison : ${formatPrice(order.delivery)}`;
-    message += "\n";
+                `• ${item.name} × ${item.quantity} = ${formatPrice(
+                    item.price *
+                    item.quantity
+                )}`;
 
-    message += `💵 *TOTAL : ${formatPrice(order.total)}*`;
+            message +=
+                "\n";
 
-    if (order.customer.note) {
+        }
+    );
 
-        message += "\n\n";
 
-        message += `📝 Note : ${order.customer.note}`;
+    message +=
+        "\n";
+
+
+    message +=
+        `💰 Sous-total : ${formatPrice(
+            order.subtotal
+        )}`;
+
+
+    message +=
+        "\n";
+
+
+    message +=
+        `🚚 Livraison : ${formatPrice(
+            order.delivery
+        )}`;
+
+
+    message +=
+        "\n";
+
+
+    message +=
+        `💵 *TOTAL : ${formatPrice(
+            order.total
+        )}*`;
+
+
+    if (
+        order.customer.note
+    ) {
+
+        message +=
+            "\n\n";
+
+
+        message +=
+            `📝 Note : ${order.customer.note}`;
 
     }
 
 
-    const url = `https://wa.me/${CONFIG.whatsappNumber}?text=${encodeURIComponent(message)}`;
+    const url =
+
+        `https://wa.me/${CONFIG.whatsappNumber}` +
+
+        `?text=${encodeURIComponent(
+            message
+        )}`;
 
 
-    window.open(url, "_blank", "noopener,noreferrer");
+    window.open(
+        url,
+        "_blank",
+        "noopener,noreferrer"
+    );
 
 }
 
 
 /* =========================================================
-   17. TOAST / NOTIFICATIONS
+   49. TOAST
 ========================================================= */
 
-function showToast(message, type = "success") {
+function showToast(
+    message,
+    type = "success"
+) {
 
-    if (!DOM.toastContainer) {
+    if (
+        !DOM.toastContainer
+    ) {
 
-        console.log(message);
+        console.log(
+            message
+        );
 
         return;
 
     }
 
 
-    const toast = document.createElement("div");
+    const toast =
+        document.createElement(
+            "div"
+        );
 
-    toast.className = `toast ${type}`;
 
-    const icon = type === "error" ? "fa-circle-exclamation" : "fa-circle-check";
+    toast.className =
+        `toast ${type}`;
+
+
+    const icon =
+
+        type === "error"
+
+            ? "fa-circle-exclamation"
+
+            : "fa-circle-check";
+
 
     toast.innerHTML = `
 
-        <i class="fa-solid ${icon}"></i>
+        <i
+            class="fa-solid ${icon}"
+        ></i>
+
 
         <span>
-            ${escapeHTML(message)}
+
+            ${escapeHTML(
+                message
+            )}
+
         </span>
 
     `;
 
-    DOM.toastContainer.appendChild(toast);
+
+    DOM.toastContainer
+        .appendChild(
+            toast
+        );
 
 
-    setTimeout(() => {
+    setTimeout(
+        () => {
 
-        toast.classList.add("removing");
+            toast.classList.add(
+                "removing"
+            );
 
-        setTimeout(() => {
 
-            toast.remove();
+            setTimeout(
+                () => {
 
-        }, 250);
+                    toast.remove();
 
-    }, 3000);
+                },
+                250
+            );
+
+        },
+        3000
+    );
 
 }
 
 
 /* =========================================================
-   18. SCROLL
+   50. SCROLL
 ========================================================= */
 
 function initScroll() {
 
-    const onScroll = () => {
+    const onScroll =
+        () => {
 
-        const scrolled = window.scrollY > 20;
+            const scrolled =
+                window.scrollY >
+                20;
 
-        DOM.header?.classList.toggle("scrolled", scrolled);
 
-        if (DOM.backTop) {
+            DOM.header
+                ?.classList
+                .toggle(
+                    "scrolled",
+                    scrolled
+                );
 
-            DOM.backTop.classList.toggle("visible", window.scrollY > 500);
 
+            if (
+                DOM.backTop
+            ) {
+
+                DOM.backTop
+                    .classList
+                    .toggle(
+
+                        "visible",
+
+                        window.scrollY >
+                        500
+
+                    );
+
+            }
+
+        };
+
+
+    window.addEventListener(
+        "scroll",
+        onScroll,
+        {
+            passive: true
         }
+    );
 
-    };
-
-    window.addEventListener("scroll", onScroll, { passive: true });
 
     onScroll();
 
 
-    DOM.backTop?.addEventListener("click", () => {
+    DOM.backTop?.addEventListener(
+        "click",
+        () => {
 
-        window.scrollTo({ top: 0, behavior: "smooth" });
+            window.scrollTo({
 
-    });
+                top: 0,
+
+                behavior:
+                    "smooth"
+
+            });
+
+        }
+    );
 
 }
 
 
 /* =========================================================
-   19. ANNÉE FOOTER
+   51. ANNÉE FOOTER
 ========================================================= */
 
 function setCurrentYear() {
 
-    if (DOM.currentYear) {
+    if (
+        DOM.currentYear
+    ) {
 
-        DOM.currentYear.textContent = new Date().getFullYear();
+        DOM.currentYear.textContent =
+            new Date()
+                .getFullYear();
 
     }
 
@@ -1789,68 +3863,113 @@ function setCurrentYear() {
 
 
 /* =========================================================
-   20. RACCOURCIS CLAVIER
+   52. RACCOURCIS CLAVIER
 ========================================================= */
 
-document.addEventListener("keydown", event => {
+document.addEventListener(
+    "keydown",
+    event => {
 
-    // Ctrl + K → ouvre la recherche
-    if (event.ctrlKey && event.key.toLowerCase() === "k") {
+        /*
+            Ctrl + K
+        */
 
-        event.preventDefault();
+        if (
+            event.ctrlKey &&
+            event.key.toLowerCase() ===
+            "k"
+        ) {
 
-        DOM.searchPanel?.classList.add("open");
+            event.preventDefault();
 
-        DOM.searchInput?.focus();
+
+            DOM.searchPanel
+                ?.classList
+                .add("open");
+
+
+            DOM.searchInput
+                ?.focus();
+
+        }
+
+
+        /*
+            Escape
+        */
+
+        if (
+            event.key ===
+            "Escape"
+        ) {
+
+            closeSearchPanel();
+
+        }
 
     }
-
-
-    // Échap → ferme les panneaux ouverts
-    if (event.key === "Escape") {
-
-        closeSearchPanel();
-
-    }
-
-});
+);
 
 
 /* =========================================================
-   21. PROTECTION SIMPLE
+   53. PROTECTION ERREURS
 ========================================================= */
 
-window.addEventListener("error", event => {
+window.addEventListener(
+    "error",
+    event => {
 
-    console.error("Erreur JavaScript :", event.error);
+        console.error(
+            "Erreur JavaScript :",
+            event.error
+        );
 
-});
+    }
+);
 
 
 /* =========================================================
-   22. API PUBLIQUE
+   54. API PUBLIQUE
 ========================================================= */
-
-/*
-   Ces fonctions peuvent être utilisées
-   depuis la console du navigateur.
-
-   Exemple :
-
-   addToCart(1)
-
-   toggleFavorite(3)
-
-   resetProducts()
-*/
 
 window.adefarmtor = {
 
-    products,
+    /*
+        Produits
+    */
 
-    cart,
+    get products() {
 
-    favorites,
+        return products;
+
+    },
+
+
+    /*
+        Panier
+    */
+
+    get cart() {
+
+        return cart;
+
+    },
+
+
+    /*
+        Favoris
+    */
+
+    get favorites() {
+
+        return favorites;
+
+    },
+
+
+    /*
+        Fonctions
+    */
 
     addToCart,
 
@@ -1870,11 +3989,21 @@ window.adefarmtor = {
 
     openCheckout,
 
-    formatPrice
+    formatPrice,
+
+    loadProducts,
+
+    renderProducts,
+
+    getCartItems,
+
+    getCartSubtotal,
+
+    getCartTotal
 
 };
 
 
 /* =========================================================
-   FIN APP.JS
+   FIN APP.JS 2.0
 ========================================================= */
